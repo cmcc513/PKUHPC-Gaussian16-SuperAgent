@@ -21,7 +21,7 @@ VSVersionInfo(
             StringStruct('FileDescription', 'PKUHPC-Gaussian16-SuperAgent 北大超算 Gaussian 16 智能工作台'),
             StringStruct('FileVersion', '0.2.0.0'),
             StringStruct('InternalName', 'PKUHPC-Gaussian16-SuperAgent'),
-            StringStruct('LegalCopyright', 'Proprietary; built for internal research use.'),
+            StringStruct('LegalCopyright', 'MIT License; Copyright (c) 2026 DavidHuang.'),
             StringStruct('OriginalFilename', 'PKUHPC-Gaussian16-SuperAgent.exe'),
             StringStruct('ProductName', 'PKUHPC-Gaussian16-SuperAgent'),
             StringStruct('ProductVersion', '0.2.0.0'),
