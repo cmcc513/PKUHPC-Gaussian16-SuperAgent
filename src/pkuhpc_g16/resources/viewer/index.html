@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>结构查看器</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; }
+    #viewer { width: 100%; height: 100%; }
+    #hint { position: absolute; left: 12px; bottom: 10px; font: 12px "Microsoft YaHei UI", sans-serif; color: #8b949e; }
+  </style>
+  <script src="3Dmol-min.js"></script>
+</head>
+<body>
+<div id="viewer"></div>
+<div id="hint">左键旋转 · 滚轮缩放 · 右键平移</div>
+<script>
+  let viewer = null;
+  function ensureViewer() {
+    if (!viewer) {
+      viewer = $3Dmol.createViewer("viewer", { backgroundColor: "#0d1117" });
+    }
+    return viewer;
+  }
+  function showMolecule(xyz) {
+    try {
+      const v = ensureViewer();
+      v.removeAllModels();
+      v.addModel(xyz, "xyz");
+      v.setStyle({}, { stick: { radius: 0.12 }, sphere: { scale: 0.26 } });
+      v.zoomTo();
+      v.render();
+      return true;
+    } catch (err) {
+      document.getElementById("hint").textContent = "3D 显示失败：" + err;
+      return false;
+    }
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,1792 @@
+{
+  "schema_version": "1.0",
+  "library": {
+    "id": "sobereva-gaussian16-skills",
+    "name": "Sobereva Gaussian 16 技能库",
+    "description": "从 sobereva.com 的 Gaussian 教程中提炼的可执行技能：方法/基组/溶剂/色散等决策、opt/freq/TS/IRC/scan/TDDFT/NMR 等任务流程、SCF/优化/虚频等诊断、输出解读与结果可信性、安装与运行环境。",
+    "language": "zh-CN",
+    "source_site": "http://sobereva.com/list.html",
+    "copyright": "技能正文为结构化摘要与流程改写，不是原文；所引用文章版权归 Sobereva 所有，原文链接见 sources 字段。本库不含 Gaussian 程序本体，使用需遵守许可。"
+  },
+  "app_compatibility": {
+    "dataclass": "pkuhpc_g16.agent.skills.Skill",
+    "fields": {
+      "id": "id",
+      "name": "name",
+      "description": "description",
+      "default_task": "default_task",
+      "required": "required_inputs",
+      "acceptance": "acceptance",
+      "steps": "steps"
+    },
+    "note": "skills[].required / acceptance / steps 可直接填入 Skill；description 用于技能目录与提示词；正文 SKILL.md 按需加载。"
+  },
+  "updated": "2026-11-24",
+  "skills": [
+    {
+      "id": "gaussian-dispersion",
+      "name": "色散校正",
+      "version": "1.0.0",
+      "category": "决策",
+      "difficulty": "core",
+      "description": "判断什么时候必须加 DFT-D3 色散校正、选零阻尼还是 BJ 阻尼，说明工作台 dispersion 字段的映射、全组一致性与不能叠加的情形。",
+      "default_task": "",
+      "task_kind": "",
+      "required": [
+        "体系是否含弱相互作用或构象问题",
+        "method",
+        "basis",
+        "task_kind",
+        "同一比较组内已有运行",
+        "charge",
+        "multiplicity"
+      ],
+      "acceptance": [
+        "同一比较组内所有运行的 dispersion 设置一致（都加或都不加，阻尼形式相同）",
+        "加了色散的运行在日志中有 R6Disp 证据行，能量为校正后能量，且正常终止",
+        "opt/freq/IRC/单点使用同一种色散设置，报告写明加不加与哪种阻尼",
+        "对自带色散校正的泛函没有重复叠加 D3"
+      ],
+      "steps": [
+        "判断体系是否由弱相互作用、构象或中大型体系主导",
+        "判断当前泛函是否已能较好描述色散（M06-2X、双杂化、自带 D 的泛函）",
+        "选 none / gd3 / gd3bj，注意明尼苏达系列只零阻尼、HF 只 BJ",
+        "用表单 dispersion 字段或 set_plan_input 写 em=，保证同组一致",
+        "提交后读日志核对 R6Disp 行与终止状态，并在报告中说明"
+      ],
+      "triggers": [
+        "要不要加色散校正",
+        "DFT-D3 怎么设置",
+        "em=gd3bj 是什么意思",
+        "弱相互作用结合能怎么算",
+        "加不加 D3 结果差多少",
+        "构象能量比较"
+      ],
+      "keywords": [
+        "empiricaldispersion",
+        "gd3",
+        "gd3bj",
+        "DFT-D3",
+        "D3(BJ)",
+        "DFT-D4",
+        "B3LYP-D3",
+        "weak interaction"
+      ],
+      "tools": [
+        "project_state",
+        "get_panel_state",
+        "create_plan",
+        "get_plan_input",
+        "set_plan_input",
+        "preview_plan",
+        "request_submission",
+        "compare_runs",
+        "read_log_summary",
+        "read_run_file"
+      ],
+      "sources": [
+        {
+          "id": 210,
+          "title": "DFT-D色散校正的使用",
+          "url": "http://sobereva.com/210"
+        },
+        {
+          "id": 413,
+          "title": "谈谈“计算时是否需要加DFT-D3色散校正？”",
+          "url": "http://sobereva.com/413"
+        },
+        {
+          "id": 464,
+          "title": "DFT-D4色散校正的简介与使用",
+          "url": "http://sobereva.com/464"
+        }
+      ],
+      "path": "gaussian-dispersion/SKILL.md",
+      "updated": "2026-11-21"
+    },
+    {
+      "id": "gaussian-method-basis",
+      "name": "泛函与基组选择",
+      "version": "1.0.0",
+      "category": "决策",
+      "difficulty": "core",
+      "description": "按体系类型与任务类型给出泛函、基组的默认选择，说明何时升级或降级、何时必须先问用户，并区分单点/优化/频率等任务。",
+      "default_task": "",
+      "task_kind": "",
+      "required": [
+        "体系元素组成与原子数",
+        "charge",
+        "multiplicity",
+        "用户要回答的化学问题（几何/能量/激发能/NMR）",
+        "是否含弱相互作用、大共轭、过渡金属或重元素",
+        "机时与核数预算"
+      ],
+      "acceptance": [
+        "方案中 method/basis/dispersion 与本文决策表或用户指定一致，报告中写明选择依据",
+        "需要弥散的场合已加弥散，不该加的场合（NMR、普通几何优化、阳离子）没有乱加",
+        "opt/freq/IRC 使用同一级别；单点升档时报告写清优化级别与单点级别",
+        "同一比较组内全部运行的方法、基组、色散、溶剂一致",
+        "preview_plan 无阻断项，且用户已批准实际提交的快照"
+      ],
+      "steps": [
+        "把用户的化学问题翻译成 task_kind，确认程序模板生成的任务关键词合适",
+        "按体系类型选泛函，特别检查弱相互作用、大共轭、过渡金属、激发态四类陷阱",
+        "按任务类型选基组：优化/频率用中小基组，单点升档",
+        "判定是否需要弥散函数与色散校正，并按需转交专门技能",
+        "表单填 method/basis/dispersion 建方案，表单覆盖不了的走 get_plan_input→set_plan_input",
+        "提交前做一致性自检，提交后在报告中写明级别与升降级理由"
+      ],
+      "triggers": [
+        "该用什么泛函",
+        "该用什么基组",
+        "B3LYP 能不能用",
+        "优化和单点分别用什么级别",
+        "要不要加弥散函数",
+        "这个任务该用哪种计算类型"
+      ],
+      "keywords": [
+        "B3LYP",
+        "M06-2X",
+        "wB97XD",
+        "def2-TZVP",
+        "6-31G(d)",
+        "basis set",
+        "diffuse",
+        "基组外推",
+        "task_kind"
+      ],
+      "tools": [
+        "project_state",
+        "get_panel_state",
+        "add_structure",
+        "create_plan",
+        "get_plan_input",
+        "set_plan_input",
+        "preview_plan",
+        "request_submission",
+        "compare_runs"
+      ],
+      "sources": [
+        {
+          "id": 272,
+          "title": "简谈量子化学计算中DFT泛函的选择",
+          "url": "http://sobereva.com/272"
+        },
+        {
+          "id": 336,
+          "title": "谈谈量子化学中基组的选择",
+          "url": "http://sobereva.com/336"
+        },
+        {
+          "id": 557,
+          "title": "谈谈量子化学研究中什么时候用B3LYP泛函优化几何结构是适当的",
+          "url": "http://sobereva.com/557"
+        },
+        {
+          "id": 415,
+          "title": "量子化学研究中切换泛函应当注意的问题",
+          "url": "http://sobereva.com/415"
+        },
+        {
+          "id": 282,
+          "title": "不同DFT泛函的HF成份一览",
+          "url": "http://sobereva.com/282"
+        },
+        {
+          "id": 119,
+          "title": "谈谈弥散函数和“月份”基组",
+          "url": "http://sobereva.com/119"
+        },
+        {
+          "id": 172,
+          "title": "谈谈能量的基组外推",
+          "url": "http://sobereva.com/172"
+        },
+        {
+          "id": 387,
+          "title": "浅谈为什么优化和振动分析不需要用大基组",
+          "url": "http://sobereva.com/387"
+        },
+        {
+          "id": 680,
+          "title": "辨析计算化学中的任务类型和理论方法",
+          "url": "http://sobereva.com/680"
+        }
+      ],
+      "path": "gaussian-method-basis/SKILL.md",
+      "updated": "2026-11-21"
+    },
+    {
+      "id": "gaussian-solvation",
+      "name": "隐式溶剂与溶解自由能",
+      "version": "1.0.0",
+      "category": "决策",
+      "difficulty": "core",
+      "description": "选对隐式溶剂模型与溶剂名，配好 scrf 后正确计算溶解自由能与溶剂下自由能，避免模型、级别和标准态混用。",
+      "default_task": "",
+      "task_kind": "",
+      "required": [
+        "structure_id",
+        "method",
+        "basis",
+        "charge",
+        "multiplicity",
+        "solvent",
+        "计算目的（优化/频率、单点、溶解自由能、溶剂下自由能）"
+      ],
+      "acceptance": [
+        "route 中的 scrf 模型与溶剂名与用户确认一致，整条 route 没有重复 scrf，也没有 CPCM",
+        "溶解自由能用同一结构的同一 M05-2X/6-31G* 级气相与 SMD 单点求差，并写明是 1M→1M 还是 1atm→1M",
+        "溶剂下自由能按\"气相自由能 + 溶解自由能 + 1.89 kcal/mol\"组合，1.89 只加一次",
+        "各步日志 Normal termination，报告写明模型、级别、标准态与证据行号"
+      ],
+      "steps": [
+        "先定计算目的：结构/频率、溶解自由能，还是溶剂下体系自由能",
+        "按目的选模型：opt freq 用 IEFPCM，能量与溶解自由能用 SMD",
+        "create_plan 填 solvent/solvent_model；自定义溶剂或特殊模型走 get_plan_input→set_plan_input",
+        "成对准备气相与溶剂单点，读能量求差并按标准态加 1.89 kcal/mol",
+        "离子液体、含 Br/I、离子体系按 SMD18/uESE/SMD-GIL 规则处理并在报告中说明",
+        "复核日志回显与报告口径，不把 SMD 能量当气相能量"
+      ],
+      "triggers": [
+        "要不要加溶剂模型",
+        "溶解自由能怎么算",
+        "SMD 和 IEFPCM 该用哪个",
+        "scrf 关键词怎么写",
+        "离子液体/含 Br I 体系的溶剂环境",
+        "带溶剂优化总不收敛"
+      ],
+      "keywords": [
+        "scrf",
+        "SMD",
+        "IEFPCM",
+        "solvent",
+        "solvent_model",
+        "eps",
+        "epsinf",
+        "SMD18",
+        "uESE"
+      ],
+      "tools": [
+        "project_state",
+        "add_structure",
+        "create_plan",
+        "get_plan_input",
+        "set_plan_input",
+        "preview_plan",
+        "request_submission",
+        "list_runs",
+        "sync_run",
+        "read_run_file",
+        "read_log_summary"
+      ],
+      "sources": [
+        {
+          "id": 42,
+          "title": "谈谈分子模拟中的隐式溶剂模型与GB模型",
+          "url": "http://sobereva.com/42"
+        },
+        {
+          "id": 327,
+          "title": "谈谈隐式溶剂模型下溶解自由能和体系自由能的计算",
+          "url": "http://sobereva.com/327"
+        },
+        {
+          "id": 431,
+          "title": "通过SMD溶剂模型描述离子液体溶剂环境的方法",
+          "url": "http://sobereva.com/431"
+        },
+        {
+          "id": 593,
+          "title": "比SMD算溶解自由能更好的溶剂模型uESE的使用",
+          "url": "http://sobereva.com/593"
+        },
+        {
+          "id": 613,
+          "title": "显著改进SMD溶剂模型描述Br和I元素精度的溶剂模型SMD18的介绍",
+          "url": "http://sobereva.com/613"
+        }
+      ],
+      "path": "gaussian-solvation/SKILL.md",
+      "updated": "2026-11-21"
+    },
+    {
+      "id": "gaussian-special-systems",
+      "name": "重元素与开壳层体系",
+      "version": "1.0.0",
+      "category": "决策",
+      "difficulty": "advanced",
+      "description": "镧系/过渡金属配合物、双自由基、多参考、旋轨耦合与势能面交叉等特殊体系，提交前确认自旋态、电荷、赝势与能力边界，并判断何时转交专家。",
+      "default_task": "",
+      "task_kind": "",
+      "required": [
+        "structure_id",
+        "charge",
+        "multiplicity 候选（每个候选自旋态）",
+        "元素组成与配位数",
+        "目标性质",
+        "赝势/基组方案"
+      ],
+      "acceptance": [
+        "电荷、多重度、氧化态与自旋态已与用户逐项确认，并在报告中写明",
+        "任务 Normal termination 且 SCF 收敛；镧系/锕系体系已检查波函数稳定性或说明未做原因",
+        "赝势/基组的大核或小核、赝化电子数与计算目标匹配并写清",
+        "报告明确写出近似与限制，以及工作台未完成、需外部工具或专家处理的部分"
+      ],
+      "steps": [
+        "判断体系类别与能力边界，列出必须向用户确认的电子态与结构信息",
+        "与用户确认电荷、多重度/自旋态、配位数、赝势基组与成本后再建方案",
+        "需要 genecp、混合基组、CASSCF、Link1 时走 get_plan_input/set_plan_input 写完整 GJF",
+        "preview_plan 预检后 request_submission，由用户批准；多自旋态分别建方案比较",
+        "读日志核对终止、SCF、稳定性与自旋污染，写清近似和不能做的部分"
+      ],
+      "triggers": [
+        "镧系/稀土/锕系配合物",
+        "过渡金属配合物",
+        "多重度/自旋态怎么选",
+        "双自由基/自旋极化单重态",
+        "旋轨耦合 SOC",
+        "势能面交叉/MECP"
+      ],
+      "keywords": [
+        "multiplicity",
+        "UDFT",
+        "guess=mix",
+        "stable=opt",
+        "CASSCF",
+        "genecp",
+        "SDD",
+        "MWB",
+        "DKH2",
+        "SOC",
+        "MECP"
+      ],
+      "tools": [
+        "project_state",
+        "get_panel_state",
+        "add_structure",
+        "create_plan",
+        "preview_plan",
+        "get_plan_input",
+        "set_plan_input",
+        "request_submission",
+        "list_runs",
+        "sync_run",
+        "parse_run",
+        "read_log_summary",
+        "read_run_file",
+        "compare_runs"
+      ],
+      "sources": [
+        {
+          "id": 581,
+          "title": "使用Gaussian做镧系金属配合物的量子化学计算",
+          "url": "http://sobereva.com/581"
+        },
+        {
+          "id": 264,
+          "title": "CASSCF计算双自由基以及双自由基特征的计算",
+          "url": "http://sobereva.com/264"
+        },
+        {
+          "id": 411,
+          "title": "使用Gaussian+PySOC在TDDFT下计算旋轨耦合矩阵元",
+          "url": "http://sobereva.com/411"
+        },
+        {
+          "id": 468,
+          "title": "谈谈势能面交叉对激发态优化的影响",
+          "url": "http://sobereva.com/468"
+        },
+        {
+          "id": 156,
+          "title": "在赝势下做波函数分析的一些说明",
+          "url": "http://sobereva.com/156"
+        }
+      ],
+      "path": "gaussian-special-systems/SKILL.md",
+      "updated": "2026-11-21"
+    },
+    {
+      "id": "gaussian-attachments",
+      "name": "用户附件阅读与引用",
+      "version": "1.0.0",
+      "category": "输入",
+      "difficulty": "core",
+      "description": "处理用户上传的文本、日志、GJF、图片与 PDF：先列清单再分页读取，分清能看到与读不到的内容，并把关键数据转成可核对的计算参数。",
+      "default_task": "",
+      "task_kind": "",
+      "required": [
+        "当前会话的附件清单（list_attachments）",
+        "用户想用附件解决的具体问题",
+        "若附件是结构或日志，需要知道对应体系与计算级别"
+      ],
+      "acceptance": [
+        "回答里的每个来自附件的事实都能指到附件名，正文类给出 read_attachment 的行号",
+        "图片在没有视觉能力时明确说明看不到内容，没有凭空描述图像",
+        "扫描件/空正文 PDF 已明确告知用户无法提取，并给出替代方案",
+        "从附件推断的方法、基组、电荷、多重度等参数已请用户确认后才建方案"
+      ],
+      "steps": [
+        "list_attachments 列出附件，确认名称、类型、页数与可提取字符数",
+        "文本与 PDF 用 read_attachment 分页读取，必要时多读几页再下结论",
+        "图片按模型能力处理：支持视觉就直接依据图像；不支持就说明限制并请用户补充文字",
+        "把附件里的关键数据整理成表格（数值、单位、来源行号或页码）后再推理",
+        "需要建方案时，把从附件解析出的参数写进 create_plan 并 preview_plan 复核",
+        "引用文献类附件时说明其证据范围，方法参数仍需用户确认"
+      ],
+      "triggers": [
+        "我上传了文件",
+        "看一下这个 PDF",
+        "附件里是实验数据",
+        "这两张谱图说明什么",
+        "日志我已经附上了"
+      ],
+      "keywords": [
+        "附件",
+        "PDF",
+        "图片",
+        "谱图",
+        "补充材料",
+        "实验数据",
+        "read_attachment",
+        "list_attachments",
+        "扫描件",
+        "OCR"
+      ],
+      "tools": [
+        "project_state",
+        "get_panel_state",
+        "list_attachments",
+        "read_attachment",
+        "read_run_file",
+        "create_plan",
+        "preview_plan",
+        "request_submission"
+      ],
+      "sources": [
+        {
+          "id": "workbench-guide",
+          "title": "PKUHPC-Gaussian16-SuperAgent 使用说明（附件与对话）",
+          "url": "internal:docs/使用说明.md"
+        },
+        {
+          "id": "workbench-attachments",
+          "title": "附件处理实现（agent/attachments.py）",
+          "url": "internal:src/pkuhpc_g16/agent/attachments.py"
+        }
+      ],
+      "path": "gaussian-attachments/SKILL.md",
+      "updated": "2026-11-22"
+    },
+    {
+      "id": "gaussian-basis-ecp",
+      "name": "混合基组与赝势",
+      "version": "1.0.0",
+      "category": "输入",
+      "difficulty": "advanced",
+      "description": "用 gen/genecp 写混合基组、自定义基组与赝势：给出 GJF 分段模板、元素与原子对应规则、ECP 段格式与错位排查，并说明必须走 set_plan_input。",
+      "default_task": "",
+      "task_kind": "",
+      "required": [
+        "structure_id 或完整 XYZ 与原子顺序",
+        "各元素的基组或赝势需求",
+        "charge",
+        "multiplicity",
+        "目标理论方法（泛函或后 HF）",
+        "基组定义来源（Gaussian 内置名或 BSE 定义文件）"
+      ],
+      "acceptance": [
+        "set_plan_input 写入的 GJF 中 route 为 gen 或 genecp，基组段与赝势段完整且每个原子都有定义",
+        "preview_plan 无阻断项，实际提交快照与用户批准一致",
+        "提交后日志显示基组/赝势被正常读入、基函数数合理、作业 Normal termination",
+        "报告中写清每个元素用的基组/赝势、核电子数与来源，并说明对后续分析的限制"
+      ],
+      "steps": [
+        "按周期与体系判断是否真的需要赝势，选定基组/赝势组合",
+        "从 BSE 或 Gaussian 内置名取得基组与赝势定义，核对元素覆盖",
+        "get_plan_input 取完整 GJF，改写 route 并补基组段/赝势段",
+        "set_plan_input 生成新修订并 preview_plan，确认无阻断",
+        "用户批准提交后读日志核对基组/ECP 读入、NBasis 与终止状态"
+      ],
+      "triggers": [
+        "混合基组怎么写",
+        "赝势基组怎么选",
+        "genecp 输入",
+        "自定义基组",
+        "过渡金属用什么赝势",
+        "日志读基组报错"
+      ],
+      "keywords": [
+        "gen",
+        "genecp",
+        "pseudo=read",
+        "Lanl2DZ",
+        "SDD",
+        "def2-TZVP",
+        "ECP",
+        "BSE",
+        "LACVP"
+      ],
+      "tools": [
+        "project_state",
+        "get_panel_state",
+        "create_plan",
+        "get_plan_input",
+        "set_plan_input",
+        "preview_plan",
+        "request_submission",
+        "read_run_file",
+        "read_log_summary",
+        "sync_run",
+        "parse_run"
+      ],
+      "sources": [
+        {
+          "id": 60,
+          "title": "详解Gaussian中混合基组、自定义基组和赝势基组的输入",
+          "url": "http://sobereva.com/60"
+        },
+        {
+          "id": 373,
+          "title": "谈谈赝势基组的选用",
+          "url": "http://sobereva.com/373"
+        },
+        {
+          "id": 188,
+          "title": "赝势的函数形式以及在量子化学程序中定义的方式",
+          "url": "http://sobereva.com/188"
+        },
+        {
+          "id": 344,
+          "title": "Gaussian中非内置的理论方法和泛函的用法",
+          "url": "http://sobereva.com/344"
+        },
+        {
+          "id": 550,
+          "title": "在Gaussian中自定义范围分离泛函的方法",
+          "url": "http://sobereva.com/550"
+        },
+        {
+          "id": 213,
+          "title": "LACVP这类方式命名的基组的含义",
+          "url": "http://sobereva.com/213"
+        },
+        {
+          "id": 336,
+          "title": "谈谈量子化学中基组的选择",
+          "url": "http://sobereva.com/336"
+        }
+      ],
+      "path": "gaussian-basis-ecp/SKILL.md",
+      "updated": "2026-11-21"
+    },
+    {
+      "id": "gaussian-input-hygiene",
+      "name": "输入与关键词规范",
+      "version": "1.0.0",
+      "category": "输入",
+      "difficulty": "core",
+      "description": "按 GJF 分段结构逐项核对输入，按 331 清单清除多余或有害关键词，并正确处理对称性、5d/6d 与积分格点。",
+      "default_task": "",
+      "task_kind": "",
+      "required": [
+        "structure_id 或待检查的 GJF 原文",
+        "计算目的与任务类型",
+        "method",
+        "basis",
+        "charge",
+        "multiplicity"
+      ],
+      "acceptance": [
+        "GJF 各分段完整（Link0/route/title/电荷多重度/坐标/附加段/末尾空行），电荷多重度与结构一致",
+        "Link0 显式写 %nprocshared=<核数> 与 %mem=<内存>，且与 Slurm 申请的核数/内存一致（缺任意一行都不算合格）",
+        "route 中无重复或矛盾关键词；每个被删或被保留的可疑关键词都能指出 331/297/51/69 的依据",
+        "需要用户确认的项（方法、基组、对称性、电子态、特殊关键词）已确认并写入 notes",
+        "日志回显的方法、基组、溶剂、格点、对称性与方案一致"
+      ],
+      "steps": [
+        "核对 Link0 的 %nprocshared/%mem 与 Slurm 申请一致（手改 GJF 时最易漏）",
+        "get_plan_input 取完整 GJF，按分段自检表逐项核对",
+        "按 331 清单逐条排查多余/被滥用关键词，给出规范写法",
+        "按 297/51/69 决定 nosymm、5d/6d 与积分格点",
+        "set_plan_input 写回完整 GJF 并 preview_plan",
+        "同步后读日志回显，确认方法/基组/溶剂/格点与方案一致"
+      ],
+      "triggers": [
+        "帮我检查输入文件",
+        "Gaussian 报错输入格式",
+        "关键词是不是写多了",
+        "nosymm 要不要加",
+        "int=ultrafine 要写吗",
+        "5d 还是 6d"
+      ],
+      "keywords": [
+        "route",
+        "nosymm",
+        "symm",
+        "int=ultrafine",
+        "5d",
+        "6d",
+        "scf=tight",
+        "guess",
+        "pop=full",
+        "geom=check",
+        "%nprocshared",
+        "%mem"
+      ],
+      "tools": [
+        "project_state",
+        "create_plan",
+        "get_plan_input",
+        "set_plan_input",
+        "preview_plan",
+        "request_submission",
+        "sync_run",
+        "read_run_file",
+        "read_log_summary"
+      ],
+      "sources": [
+        {
+          "id": 27,
+          "title": "写高斯输入文件的不错的参考",
+          "url": "http://sobereva.com/27"
+        },
+        {
+          "id": 331,
+          "title": "常见的多余的和被滥用的Gaussian关键词",
+          "url": "http://sobereva.com/331"
+        },
+        {
+          "id": 297,
+          "title": "谈谈Gaussian中的对称性与nosymm关键词的使用",
+          "url": "http://sobereva.com/297"
+        },
+        {
+          "id": 51,
+          "title": "谈谈5d、6d型d壳层基函数与它们在Gaussian中的标识",
+          "url": "http://sobereva.com/51"
+        },
+        {
+          "id": 69,
+          "title": "密度泛函计算中的格点积分方法",
+          "url": "http://sobereva.com/69"
+        }
+      ],
+      "path": "gaussian-input-hygiene/SKILL.md",
+      "updated": "2026-11-21"
+    },
+    {
+      "id": "gaussian-multistep-link",
+      "name": "多步任务与Link",
+      "version": "1.0.0",
+      "category": "输入",
+      "difficulty": "advanced",
+      "description": "用 Link1 把多个 Gaussian 任务串成一个输入时，正确写每段 Link0/route/几何传递、安全使用 IOp，并逐段复核结果。",
+      "default_task": "",
+      "task_kind": "",
+      "required": [
+        "structure_id",
+        "method",
+        "basis",
+        "charge",
+        "multiplicity",
+        "各 Link 的任务与级别（是否变化）",
+        "是否需要 IOp 或 IRC/SCAN 每点波函数"
+      ],
+      "acceptance": [
+        "Link1 段数与顺序符合用户方案，每段都有完整 Link0、route、title、电荷多重度与几何来源",
+        "每段日志都出现 Normal termination，并记录证据行号；失败段已定位",
+        "chk 文件在段间按预期传递；报告写明使用多步/IOp 的理由与风险",
+        "多步结果用 read_run_file 逐段读取，未把结果页的局部数据当成全部"
+      ],
+      "steps": [
+        "先判断是否真的需要多步，能用独立作业解决的优先拆分",
+        "设计 Link 链：每段任务/级别、几何与波函数来源、%chk 传递",
+        "用 set_plan_input 写完整多步 GJF 并自检空行与段结构",
+        "preview_plan 后 request_submission，由用户本人批准",
+        "sync 后用 read_run_file 逐段读日志，核对每段终止状态与数据"
+      ],
+      "triggers": [
+        "一个输入里跑多步",
+        "--Link1-- 怎么写",
+        "geom=check/guess=read",
+        "IOp 怎么用",
+        "多步任务日志怎么读",
+        "IRC/SCAN 每点波函数"
+      ],
+      "keywords": [
+        "Link1",
+        "Link0",
+        "IOp",
+        "geom=check",
+        "guess=read",
+        "chk",
+        "nonstd",
+        "IRCsplit",
+        "SCANsplit"
+      ],
+      "tools": [
+        "project_state",
+        "get_plan_input",
+        "set_plan_input",
+        "preview_plan",
+        "request_submission",
+        "list_runs",
+        "sync_run",
+        "parse_run",
+        "read_run_file",
+        "read_log_summary"
+      ],
+      "sources": [
+        {
+          "id": 57,
+          "title": "Gaussian的Link、IOp与非标准计算路径",
+          "url": "http://sobereva.com/57"
+        },
+        {
+          "id": 93,
+          "title": "Gaussian中有用的IOp一览",
+          "url": "http://sobereva.com/93"
+        },
+        {
+          "id": 30,
+          "title": "察看Gaussian全部IOp的方法",
+          "url": "http://sobereva.com/30"
+        },
+        {
+          "id": 85,
+          "title": "自写Link生成Gaussian的IRC任务中每个点的波函数文件",
+          "url": "http://sobereva.com/85"
+        },
+        {
+          "id": 199,
+          "title": "产生Gaussian的IRC和SCAN任务每个点的波函数文件的工具：IRCsplit和SCANsplit",
+          "url": "http://sobereva.com/199"
+        }
+      ],
+      "path": "gaussian-multistep-link/SKILL.md",
+      "updated": "2026-11-21"
+    },
+    {
+      "id": "gaussian-freq-thermo",
+      "name": "频率与热化学",
+      "version": "1.0.0",
+      "category": "任务",
+      "difficulty": "core",
+      "description": "在已收敛结构上做频率计算，核对虚频与热化学四行输出，按文章口径选用频率校正因子并报告自由能与日志行号。",
+      "default_task": "freq",
+      "task_kind": "freq",
+      "required": [
+        "structure_id",
+        "method",
+        "basis",
+        "charge",
+        "multiplicity",
+        "结构来源（是否已在同一级别、同一条件下优化收敛）",
+        "温度与压力（默认 298.15 K、1 atm）"
+      ],
+      "acceptance": [
+        "日志有 Normal termination，且频率模式数为 3N−6（非线性）或 3N−5（线性），N 为原子数",
+        "虚频个数、数值与处置方式写入报告；保留小虚频时必须说明来源和对热化学量的影响",
+        "Sum of electronic and zero-point Energies 及 thermal Energy/Enthalpy/Free Energy 四行齐全，温度、压力与方案一致",
+        "报告给出 Sum of electronic and thermal Free Energies= 的数值与 parser 给出的日志行号，并写清校正因子或准 RRHO 口径"
+      ],
+      "steps": [
+        "确认结构在同一级别收敛，或直接在同一运行内用 opt freq 一次完成",
+        "需要 scale、temperature、freq=intmodes 时走 get_plan_input 编辑完整 GJF 再 set_plan_input，随后 preview_plan 并 request_submission",
+        "sync_run/parse_run 后核对 Normal termination、模式数、虚频与热化学四行",
+        "按 278/699 分诊虚频，按 221/390/780 的口径处理校正因子，必要时建议用 Shermo 复核",
+        "按同一比较组同条件原则报告 G、ZPE 与证据行号"
+      ],
+      "triggers": [
+        "做频率分析确认是不是极小点",
+        "opt freq 跑完了该看什么",
+        "freq 出现虚频怎么办",
+        "要算自由能 G 和零点能",
+        "频率校正因子怎么取",
+        "低频模式和小虚频怎么处理"
+      ],
+      "keywords": [
+        "freq",
+        "opt freq",
+        "scale",
+        "ZPE",
+        "thermal correction",
+        "imaginary frequency",
+        "Shermo",
+        "intmodes",
+        "RRHO",
+        "quasi-RRHO"
+      ],
+      "tools": [
+        "project_state",
+        "list_runs",
+        "read_run_file",
+        "read_log_summary",
+        "parse_run",
+        "sync_run",
+        "add_structure",
+        "create_plan",
+        "get_plan_input",
+        "set_plan_input",
+        "preview_plan",
+        "request_submission",
+        "compare_runs"
+      ],
+      "sources": [
+        {
+          "id": 221,
+          "title": "谈谈谐振频率校正因子",
+          "url": "http://sobereva.com/221"
+        },
+        {
+          "id": 390,
+          "title": "基频频率校正因子实际效果测试",
+          "url": "http://sobereva.com/390"
+        },
+        {
+          "id": 780,
+          "title": "比普通频率校正方法更好的幂律校正的介绍以及在Multiwfn中绘制振动光谱时的使用",
+          "url": "http://sobereva.com/780"
+        },
+        {
+          "id": 699,
+          "title": "谈谈有小虚频时热力学量的计算",
+          "url": "http://sobereva.com/699"
+        },
+        {
+          "id": 552,
+          "title": "使用Shermo结合量子化学程序方便地计算分子的各种热力学数据",
+          "url": "http://sobereva.com/552"
+        },
+        {
+          "id": 106,
+          "title": "Gaussian中分析振动模式成份的关键词freq=intmodes",
+          "url": "http://sobereva.com/106"
+        },
+        {
+          "id": 278,
+          "title": "Gaussian中几何优化收敛后Freq时出现NO或虚频的原因和解决方法",
+          "url": "http://sobereva.com/278"
+        }
+      ],
+      "path": "gaussian-freq-thermo/SKILL.md",
+      "updated": "2026-11-21"
+    },
+    {
+      "id": "gaussian-irc",
+      "name": "IRC与反应路径验证",
+      "version": "1.0.0",
+      "category": "任务",
+      "difficulty": "advanced",
+      "description": "过渡态找到后用 IRC 验证两侧是否连通预期的反应物与产物，并决定 maxpoints、stepsize、算法以及是否需要只跑单侧。",
+      "default_task": "irc",
+      "task_kind": "irc",
+      "required": [
+        "structure_id",
+        "method",
+        "basis",
+        "charge",
+        "multiplicity",
+        "过渡态运行的 run_id",
+        "预期的反应物与产物结构"
+      ],
+      "acceptance": [
+        "IRC 任务出现 Normal termination",
+        "两个方向都产生了路径，或说明只跑 forward/reverse 单侧的理由",
+        "端点结构经几何优化后落到预期的反应物与产物极小点",
+        "TS 虚频振动方向与 IRC 起始移动方向一致，且 IRC 与 TS 计算级别严格相同"
+      ],
+      "steps": [
+        "核对 TS 运行已 Optimization completed、恰好 1 个虚频且级别明确",
+        "从 TS 日志取最终坐标，add_structure 后建 task_kind=irc 方案并保持级别一致",
+        "预检并请求提交，向用户说明点数、机时与只跑单侧的条件",
+        "读日志核对两侧点数、能量趋势、端点结构并决定是否加大 maxpoints",
+        "把端点导出做 opt freq，确认落到预期极小点后报告"
+      ],
+      "triggers": [
+        "走 IRC",
+        "IRC 验证过渡态",
+        "反应路径",
+        "Maximum number of corrector steps exceded",
+        "IRC 只跑了一侧/路径太短",
+        "IRC 端点不是极小点"
+      ],
+      "keywords": [
+        "irc",
+        "calcfc",
+        "maxpoints",
+        "stepsize",
+        "lqa",
+        "gs2",
+        "hpc",
+        "forward",
+        "reverse",
+        "recalc",
+        "反应路径"
+      ],
+      "tools": [
+        "project_state",
+        "get_panel_state",
+        "add_structure",
+        "create_plan",
+        "preview_plan",
+        "get_plan_input",
+        "set_plan_input",
+        "request_submission",
+        "list_runs",
+        "sync_run",
+        "parse_run",
+        "read_log_summary",
+        "read_run_file"
+      ],
+      "sources": [
+        {
+          "id": 400,
+          "title": "在Gaussian中计算IRC的方法和常见问题",
+          "url": "http://sobereva.com/400"
+        },
+        {
+          "id": 44,
+          "title": "过渡态、反应路径的计算方法及相关问题",
+          "url": "http://sobereva.com/44"
+        },
+        {
+          "id": 199,
+          "title": "产生Gaussian的IRC和SCAN任务每个点的波函数文件的工具：IRCsplit和SCANsplit",
+          "url": "http://sobereva.com/199"
+        },
+        {
+          "id": 285,
+          "title": "将Gaussian的IRC任务输出转换为.xyz轨迹文件的工具：GauIRC2xyz",
+          "url": "http://sobereva.com/285"
+        }
+      ],
+      "path": "gaussian-irc/SKILL.md",
+      "updated": "2026-11-21"
+    },
+    {
+      "id": "gaussian-nmr",
+      "name": "NMR化学位移",
+      "version": "1.0.0",
+      "category": "任务",
+      "difficulty": "core",
+      "description": "算 1H/13C 等 NMR 化学位移：选泛函基组（revTPSS/pcSseg-1、B972）、同级别 TMS 参考或标度法、读屏蔽张量并给出可追溯的 ppm。",
+      "default_task": "nmr",
+      "task_kind": "nmr",
+      "required": [
+        "structure_id",
+        "method",
+        "basis",
+        "charge",
+        "multiplicity",
+        "目标核（1H / 13C / 其他）",
+        "solvent 与 solvent_model",
+        "参考物与换算方式（TMS 标准法或标度法）"
+      ],
+      "acceptance": [
+        "日志正常终止，且每个目标核都有可定位的 Isotropic 屏蔽值（记录行号）",
+        "参考物与目标分子用完全相同的 method/basis/溶剂计算，或写清标度法的参数来源与级别",
+        "报告写清方法/基组/溶剂模型/参考物/换算公式，ppm 值标明单位与符号约定",
+        "结构已优化（合适级别）；柔性分子已说明构象处理方式，未做平均时明确标注风险"
+      ],
+      "steps": [
+        "确认目标核、实验溶剂与参考物，以及要标准 TMS 法还是标度法",
+        "检查结构已在合适级别优化，并选定泛函/基组路线（revTPSS/pcSseg-1 + IEFPCM 优先，否则 B972/def2-TZVP）",
+        "用 create_plan 建 nmr 方案；自定义基组或 nmr=csgt 走 get_plan_input→set_plan_input",
+        "preview_plan 通过后 request_submission，等用户本人批准；TMS 用同级别单独建方案",
+        "运行后 read_run_file 读各核 Isotropic 值并换算 ppm，同时记录行号"
+      ],
+      "triggers": [
+        "算 NMR 化学位移",
+        "屏蔽张量 / Isotropic 输出",
+        "计算氢谱或碳谱",
+        "TMS 参考物",
+        "revTPSS/pcSseg-1",
+        "标度法（scaling）换算化学位移"
+      ],
+      "keywords": [
+        "nmr",
+        "giao",
+        "csgt",
+        "TMS",
+        "pcSseg-1",
+        "revTPSS",
+        "B972",
+        "NICS",
+        "IOp(10/93=2)"
+      ],
+      "tools": [
+        "project_state",
+        "get_panel_state",
+        "add_structure",
+        "create_plan",
+        "get_plan_input",
+        "set_plan_input",
+        "preview_plan",
+        "request_submission",
+        "add_to_batch",
+        "submit_batch",
+        "list_runs",
+        "sync_run",
+        "parse_run",
+        "read_log_summary",
+        "read_run_file"
+      ],
+      "sources": [
+        {
+          "id": 354,
+          "title": "谈谈如何又好又快地计算NMR化学位移",
+          "url": "http://sobereva.com/354"
+        },
+        {
+          "id": 623,
+          "title": "revTPSS泛函结合pcSseg-1基组是计算NMR很好的选择",
+          "url": "http://sobereva.com/623"
+        },
+        {
+          "id": 670,
+          "title": "基于Gaussian的NMR=CSGT任务得到各个轨道对NICS贡献的方法",
+          "url": "http://sobereva.com/670"
+        }
+      ],
+      "path": "gaussian-nmr/SKILL.md",
+      "updated": "2026-11-21"
+    },
+    {
+      "id": "gaussian-scan",
+      "name": "势能面扫描与限制性优化",
+      "version": "1.0.0",
+      "category": "任务",
+      "difficulty": "core",
+      "description": "用 opt=modredundant 做柔性扫描与限制性优化，写对 ModRedundant 行、选对扫描或冻结变量，并把能量曲线正确用于构象、过渡态初猜与反应路径。",
+      "default_task": "scan",
+      "task_kind": "scan",
+      "required": [
+        "structure_id",
+        "method",
+        "basis",
+        "charge",
+        "multiplicity",
+        "扫描/冻结变量的定义（原子序号、键长/键角/二面角）",
+        "步长、步数与扫描方向",
+        "目标（TS 初猜、构象、解离曲线或反应路径）"
+      ],
+      "acceptance": [
+        "日志正常终止；刚性扫描末尾有 Summary of the potential surface scan 汇总，柔性扫描每个点都能提取到正常收敛的能量",
+        "实际点数与设定一致，曲线无未解释的突跃，各点几何合理",
+        "限制性优化写明冻结变量与理由；后续频率出现虚频时说明这是约束子空间极小点的正常现象",
+        "约束行没有“数值 + F”组合、没有冻结近线性键角，冻结自由度 ≤4；跑完用 audit_constraints 核对过回显与最终几何",
+        "若用柔性扫描找 TS 初猜，先用 PM7 等半经验粗扫定位，再上 DFT + 大基组；半经验曲线未与 DFT 数据混比",
+        "报告给出扫描定义（原子序号与变量类型）、步长/点数、能量数据来源行号，以及后续用途与限制"
+      ],
+      "steps": [
+        "明确目标，选刚性/柔性/限制性优化，确认原子序号和扫描变量；柔性扫描先用 PM7 粗扫定位",
+        "先 create_plan 建草稿（如 task_kind=opt；工具 schema 没有 extra_modredundant 参数）→ get_plan_input 取 GJF → route 改 opt=modredundant、坐标区后写 ModRedundant 行 → set_plan_input → preview_plan → request_submission",
+        "preview_plan 后 request_submission；按单点耗时乘点数预估机时",
+        "sync_run/parse_run 后从日志汇总或逐点核对终止、点数、收敛与曲线合理性",
+        "对关键点做更高级别复核，或用 opt=TS / IRC 衔接后续计算，报告写清限制"
+      ],
+      "triggers": [
+        "扫描二面角或键长",
+        "做势能面扫描",
+        "scan 任务怎么写",
+        "柔性扫描和刚性扫描的区别",
+        "限制性优化怎么冻结原子",
+        "扫描找过渡态初猜"
+      ],
+      "keywords": [
+        "scan",
+        "opt=modredundant",
+        "ModRedundant",
+        "relaxed scan",
+        "rigid scan",
+        "opt=cartesian",
+        "GIC",
+        "nosymm",
+        "freeze",
+        "pm7",
+        "半经验"
+      ],
+      "tools": [
+        "project_state",
+        "list_runs",
+        "read_run_file",
+        "read_log_summary",
+        "parse_run",
+        "sync_run",
+        "add_structure",
+        "create_plan",
+        "get_plan_input",
+        "set_plan_input",
+        "preview_plan",
+        "request_submission",
+        "measure_geometry",
+        "edit_geometry",
+        "interpolate_path",
+        "audit_constraints"
+      ],
+      "sources": [
+        {
+          "id": 474,
+          "title": "详谈使用Gaussian做势能面扫描",
+          "url": "http://sobereva.com/474"
+        },
+        {
+          "id": 404,
+          "title": "在Gaussian中做限制性优化的方法",
+          "url": "http://sobereva.com/404"
+        },
+        {
+          "id": 332,
+          "title": "帮助设定Gaussian输入文件中优化flag和MM电荷的小工具",
+          "url": "http://sobereva.com/332"
+        }
+      ],
+      "path": "gaussian-scan/SKILL.md",
+      "updated": "2026-11-24"
+    },
+    {
+      "id": "gaussian-tddft",
+      "name": "TD-DFT激发态",
+      "version": "1.0.0",
+      "category": "任务",
+      "difficulty": "core",
+      "description": "用 TD-DFT 算垂直激发、吸收/荧光/磷光与激发态优化：按激发类型选泛函基组、改 nstates/root、判读激发能与振子强度并诊断 CT 态和根追踪问题。",
+      "default_task": "td",
+      "task_kind": "td",
+      "required": [
+        "structure_id",
+        "method",
+        "basis",
+        "charge",
+        "multiplicity",
+        "计算目标（垂直吸收 / 荧光 / 磷光 / 激发态优化或频率）",
+        "nstates 与 root",
+        "solvent 与 solvent_model"
+      ],
+      "acceptance": [
+        "日志正常终止，且 Excited State 行数等于 nstates（50-50 时 2×nstates）、覆盖到 root 指定的态",
+        "激发能全为正值；态的编号与自旋用跃迁系数和 <S**2> 佐证",
+        "报告写清泛函/基组/nstates/root/溶剂模型，以及激发能是垂直吸收、垂直发射还是绝热激发能",
+        "若做了激发态优化：Optimization completed，且首末步被跟踪态的能量与主要跃迁一致或已说明态交换"
+      ],
+      "steps": [
+        "先明确要算吸收、荧光、磷光还是激发态优化，据此确定几何来源和 route 组合",
+        "按体系与激发类型选泛函/基组，确认 nstates 与 root 并写进方案",
+        "用 create_plan 建 td 方案；改 nstates/root 或加 opt/freq 时走 get_plan_input→set_plan_input",
+        "preview_plan 通过后 request_submission，等用户本人批准",
+        "运行后 sync_run，用 read_run_file 读 Excited State 行与振子强度，核对能量和态身份"
+      ],
+      "triggers": [
+        "算紫外可见吸收光谱 / UV-Vis",
+        "TDDFT 激发能",
+        "荧光或磷光发射能",
+        "激发态几何优化",
+        "振子强度与跃迁指认",
+        "电荷转移（CT）激发态"
+      ],
+      "keywords": [
+        "td",
+        "nstates",
+        "root",
+        "triplet",
+        "50-50",
+        "DEmin",
+        "IOp(9/40=4)",
+        "CAM-B3LYP",
+        "wB97XD",
+        "M06-2X"
+      ],
+      "tools": [
+        "project_state",
+        "get_panel_state",
+        "add_structure",
+        "create_plan",
+        "get_plan_input",
+        "set_plan_input",
+        "preview_plan",
+        "request_submission",
+        "list_runs",
+        "sync_run",
+        "parse_run",
+        "read_log_summary",
+        "read_run_file"
+      ],
+      "sources": [
+        {
+          "id": 314,
+          "title": "Gaussian中用TDDFT计算激发态和吸收、荧光、磷光光谱的方法",
+          "url": "http://sobereva.com/314"
+        },
+        {
+          "id": 265,
+          "title": "乱谈激发态的计算方法",
+          "url": "http://sobereva.com/265"
+        },
+        {
+          "id": 321,
+          "title": "CIS、TDDFT计算的CT激发能随CT距离的渐进行为的总结",
+          "url": "http://sobereva.com/321"
+        },
+        {
+          "id": 348,
+          "title": "在Gaussian中对不同能量区间分批计算激发态",
+          "url": "http://sobereva.com/348"
+        },
+        {
+          "id": 467,
+          "title": "简化用了IOp(9/40=x)的Gaussian的CIS/TDDFT任务的输出文件的程序：simpIOp940",
+          "url": "http://sobereva.com/467"
+        },
+        {
+          "id": 468,
+          "title": "谈谈势能面交叉对激发态优化的影响",
+          "url": "http://sobereva.com/468"
+        },
+        {
+          "id": 659,
+          "title": "巨幅减小Gaussian的TDDFT计算产生的fch文件的尺寸的方法",
+          "url": "http://sobereva.com/659"
+        }
+      ],
+      "path": "gaussian-tddft/SKILL.md",
+      "updated": "2026-11-21"
+    },
+    {
+      "id": "gaussian-ts-search",
+      "name": "过渡态搜索",
+      "version": "1.0.0",
+      "category": "任务",
+      "difficulty": "advanced",
+      "description": "用户要找一个基元反应的过渡态时，先用限制性优化把反应坐标固定住得到局域最优结构，再以它为初猜提交 opt=(ts,calcfc,noeigentest) freq，并用虚频与 IRC 验证结果。",
+      "default_task": "ts",
+      "task_kind": "ts",
+      "required": [
+        "structure_id",
+        "method",
+        "basis",
+        "charge",
+        "multiplicity",
+        "过渡态初猜结构及其来源",
+        "目标反应（反应物与产物）"
+      ],
+      "acceptance": [
+        "TS 初猜来自限制性优化（opt=modredundant 固定反应坐标）得到的局域最优结构，并记录约束坐标/值与最终几何；跳过时须有用户同意的理由",
+        "日志有 Normal termination，且 Optimization completed（附证据行号）",
+        "频率任务恰好 1 个虚频，且虚频振动方向对应目标反应坐标",
+        "IRC 两侧连通预期的反应物与产物极小点，或明确写出未验证的原因与计划",
+        "报告写清方法/基组、初猜来源、是否改过 route 与结果置信程度"
+      ],
+      "steps": [
+        "确认体系、反应式、电荷、多重度与计算级别，并写下预测卡（预期键长/键角区间、虚频方向、IRC 两端）",
+        "用 measure_geometry/edit_geometry/interpolate_path 摆出几何：目标值建进坐标，ModRedundant 只写不带数值的 F",
+        "先做限制性优化（opt=modredundant 固定反应坐标）得到局域最优结构；跑完用 audit_constraints 核对约束是否真的生效",
+        "render_structure 出图确认形状，再把 TS 初猜 add_structure 并 create_plan(task_kind=\"ts\")",
+        "preview_plan 预检，request_submission 交用户批准后再提交",
+        "sync_run/parse_run/read_log_summary 核对终止、优化完成与虚频个数",
+        "需要时转 gaussian-irc 验证连通性，再按结论报告"
+      ],
+      "triggers": [
+        "找过渡态",
+        "过渡态搜索",
+        "反应能垒/势垒是多少",
+        "TS 优化不收敛",
+        "虚频个数不对",
+        "QST2/QST3"
+      ],
+      "keywords": [
+        "opt=TS",
+        "calcfc",
+        "noeigentest",
+        "qst2",
+        "freq",
+        "虚频",
+        "初猜结构",
+        "IRC",
+        "opt=modredundant",
+        "限制性优化",
+        "约束没生效",
+        "预测卡"
+      ],
+      "tools": [
+        "project_state",
+        "get_panel_state",
+        "add_structure",
+        "create_plan",
+        "preview_plan",
+        "get_plan_input",
+        "set_plan_input",
+        "request_submission",
+        "sync_run",
+        "parse_run",
+        "read_log_summary",
+        "read_run_file",
+        "measure_geometry",
+        "edit_geometry",
+        "interpolate_path",
+        "render_structure",
+        "audit_constraints"
+      ],
+      "sources": [
+        {
+          "id": 44,
+          "title": "过渡态、反应路径的计算方法及相关问题",
+          "url": "http://sobereva.com/44"
+        },
+        {
+          "id": 460,
+          "title": "简谈Gaussian里找过渡态的关键词opt=TS和QST2、3",
+          "url": "http://sobereva.com/460"
+        },
+        {
+          "id": 422,
+          "title": "将Gaussian与ORCA联用搜索过渡态、产生IRC、做振动分析",
+          "url": "http://sobereva.com/422"
+        },
+        {
+          "id": 421,
+          "title": "将Gaussian与Grimme的xtb程序联用搜索过渡态、产生IRC、做振动分析",
+          "url": "http://sobereva.com/421"
+        }
+      ],
+      "path": "gaussian-ts-search/SKILL.md",
+      "updated": "2026-11-24"
+    },
+    {
+      "id": "gaussian-opt-convergence",
+      "name": "几何优化不收敛的处理",
+      "version": "1.0.0",
+      "category": "诊断",
+      "difficulty": "core",
+      "description": "优化报错 9999、NStep 超限、长时间震荡或优化后频率出虚频时，先判明是否真不收敛，再按代价从低到高调整优化设置并复核。",
+      "default_task": "opt_freq",
+      "task_kind": "opt_freq",
+      "required": [
+        "structure_id",
+        "method",
+        "basis",
+        "charge",
+        "multiplicity"
+      ],
+      "acceptance": [
+        "日志出现 Optimization completed，且最后一步四项收敛判据均低于默认阈值",
+        "频率任务无虚频；若保留小虚频，必须说明来源与处理方式",
+        "报告中写清是否改过优化关键词、收敛限或计算级别，以及最终几何证据行号"
+      ],
+      "steps": [
+        "读原始日志确认是步数超限、震荡、SCF 失败还是几何/对称性问题",
+        "按 164 的推荐顺序逐级调整优化设置（先低成本项）",
+        "用完整 GJF 原文走 set_plan_input 建立新修订并重新预检",
+        "提交后读日志核对 Optimization completed 与四项收敛判据"
+      ],
+      "triggers": [
+        "几何优化不收敛",
+        "Error termination request processed by link 9999",
+        "Optimization stopped. Number of steps exceeded",
+        "优化跑了很久还在震荡",
+        "优化完成但频率出现虚频"
+      ],
+      "keywords": [
+        "opt",
+        "maxcycles",
+        "calcfc",
+        "calcall",
+        "recalc",
+        "gdiis",
+        "maxstep",
+        "notrust",
+        "int=ultrafine"
+      ],
+      "tools": [
+        "project_state",
+        "list_runs",
+        "read_run_file",
+        "read_log_summary",
+        "sync_run",
+        "parse_run",
+        "get_plan_input",
+        "set_plan_input",
+        "preview_plan",
+        "create_plan",
+        "add_structure",
+        "request_submission"
+      ],
+      "sources": [
+        {
+          "id": 164,
+          "title": "量子化学计算中帮助几何优化收敛的常用方法",
+          "url": "http://sobereva.com/164"
+        },
+        {
+          "id": 278,
+          "title": "Gaussian中几何优化收敛后Freq时出现NO或虚频的原因和解决方法",
+          "url": "http://sobereva.com/278"
+        },
+        {
+          "id": 61,
+          "title": "解决SCF不收敛问题的方法",
+          "url": "http://sobereva.com/61"
+        },
+        {
+          "id": 404,
+          "title": "在Gaussian中做限制性优化的方法",
+          "url": "http://sobereva.com/404"
+        }
+      ],
+      "path": "gaussian-opt-convergence/SKILL.md",
+      "updated": "2026-11-21"
+    },
+    {
+      "id": "gaussian-scf-convergence",
+      "name": "SCF不收敛的诊断与处理",
+      "version": "1.0.0",
+      "category": "诊断",
+      "difficulty": "core",
+      "description": "日志出现 Convergence failure、L502 或 SCF has not converged 时，先排除建模与输入错误，再按代价从低到高调整 SCF 设置，并判定能否放宽收敛限继续后续任务。",
+      "default_task": "",
+      "task_kind": "",
+      "required": [
+        "失败运行的 run_id 或日志片段",
+        "structure_id",
+        "method",
+        "basis",
+        "charge",
+        "multiplicity",
+        "已尝试过的 SCF 关键词与结果"
+      ],
+      "acceptance": [
+        "最终日志中每个 SCF 都收敛到所设收敛限，有 SCF Done，且没有 Convergence failure 或 SCF has not converged 报错",
+        "若用了 SCF=XQC/QC、SCF=conver 放宽收敛限或 IOp 关闭收敛检查，报告中写明关键词、理由与精度风险",
+        "若任务含几何优化，最后一步 SCF 收敛且 Optimization completed；若含频率，结果未受 SCF 精度拖累",
+        "修改后的方案已重新 preview_plan 通过，实际提交快照与用户批准的一致"
+      ],
+      "steps": [
+        "读原始日志定位失败模块，确认最后是否有 SCF Done，并用迭代表判断是震荡还是仍在下行",
+        "先排除原子太近、结构严重变形、自旋多重度错误、基组/赝势或电荷写错等建模问题",
+        "按 61 的代价顺序逐级调整 SCF 设置，每轮只改一个因素，需要 IOp 或降低收敛限时按 625 写完整 GJF",
+        "preview_plan → request_submission，复核时只认最终日志的 SCF 收敛证据并区分“预优化/定性结果”"
+      ],
+      "triggers": [
+        "SCF不收敛",
+        "Convergence failure -- run terminated",
+        "L502 报错",
+        "SCF Done 没出现",
+        "能量和密度矩阵一直在震荡",
+        "SCF has not converged"
+      ],
+      "keywords": [
+        "scf",
+        "scf=xqc",
+        "scf=vshift",
+        "guess=mix",
+        "scf=conver",
+        "novaracc",
+        "noincfock",
+        "stable",
+        "iop(7/127=-99)",
+        "iop(8/117=-99)"
+      ],
+      "tools": [
+        "project_state",
+        "list_runs",
+        "read_run_file",
+        "read_log_summary",
+        "parse_run",
+        "sync_run",
+        "add_structure",
+        "get_plan_input",
+        "set_plan_input",
+        "preview_plan",
+        "request_submission"
+      ],
+      "sources": [
+        {
+          "id": 61,
+          "title": "解决SCF不收敛问题的方法",
+          "url": "http://sobereva.com/61"
+        },
+        {
+          "id": 625,
+          "title": "令Gaussian 16中SCF未收敛到默认收敛限也能继续做后续计算的方法",
+          "url": "http://sobereva.com/625"
+        },
+        {
+          "id": 474,
+          "title": "详谈使用Gaussian做势能面扫描",
+          "url": "http://sobereva.com/474"
+        }
+      ],
+      "path": "gaussian-scf-convergence/SKILL.md",
+      "updated": "2026-11-21"
+    },
+    {
+      "id": "gaussian-figures",
+      "name": "计算结果配图（plot_chart / run_python）",
+      "version": "1.0.0",
+      "category": "输出",
+      "difficulty": "core",
+      "description": "把 Gaussian 结果画成用户能直接读懂的图：选对图型、标清单位与方法、只用有出处的数据，并在回答里把图和数值对应起来。",
+      "default_task": "",
+      "task_kind": "",
+      "required": [
+        "要画的数据（能量、自由能、频率、跃迁波长、扫描坐标等）及其来源运行与日志行号",
+        "比较组的条件是否一致（方法/基组/溶剂/温度/电荷/多重度）",
+        "用户想从图里看什么（趋势、差值、分布还是光谱形状）"
+      ],
+      "acceptance": [
+        "每张图的数据都能追到某个 run_id 与日志行号（或工具结构化结果），没有手编数值",
+        "坐标轴有物理量与单位；标题写明方法与条件（泛函/基组/溶剂/温度）",
+        "多组数据同图时条件一致性已核对；条件不同则分图或明确标注",
+        "回答里先用一句话说明图展示什么，再指出图上可读出的关键数值，图与正文不矛盾",
+        "图文件保存在项目内（plots/ 或项目根目录），并已在对话中显示"
+      ],
+      "steps": [
+        "明确要回答的问题与图型：比较→柱状/条形；趋势或光谱→折线；相关性→散点；多面版→run_python",
+        "用 parse_run / read_run_file / compare_runs 取数，记录 run_id 与行号，换算单位（1 Hartree = 627.5095 kcal/mol）",
+        "检查各数据点条件是否一致：方法、基组、溶剂、温度、电荷、多重度、是否同一收敛级别",
+        "plot_chart 传入 series 或 categories+values，写清 title/xlabel/ylabel，必要时加 annotations 标注关键峰位或差值",
+        "多面板、从日志算派生量或需要自定义排版时用 run_python，脚本里 savefig 到 plots/ 或项目根目录",
+        "打开图片确认没有缺字、遮挡、坐标轴颠倒；确认后用一句话解读并给出下一步"
+      ],
+      "triggers": [
+        "画个图",
+        "画图给我看",
+        "做个对比图",
+        "可视化一下",
+        "这个结果用图表示"
+      ],
+      "keywords": [
+        "画图",
+        "作图",
+        "折线",
+        "柱状",
+        "散点",
+        "光谱",
+        "UV-vis",
+        "能级",
+        "plot_chart",
+        "run_python",
+        "matplotlib"
+      ],
+      "tools": [
+        "project_state",
+        "list_runs",
+        "parse_run",
+        "read_run_file",
+        "compare_runs",
+        "plot_chart",
+        "run_python"
+      ],
+      "sources": [
+        {
+          "id": "workbench-guide",
+          "title": "PKUHPC-Gaussian16-SuperAgent 使用说明（绘图）",
+          "url": "internal:docs/使用说明.md"
+        },
+        {
+          "id": "workbench-plotting",
+          "title": "绘图实现（agent/plotting.py）",
+          "url": "internal:src/pkuhpc_g16/agent/plotting.py"
+        }
+      ],
+      "path": "gaussian-figures/SKILL.md",
+      "updated": "2026-11-23"
+    },
+    {
+      "id": "gaussian-output-evidence",
+      "name": "输出证据与可信性",
+      "version": "1.0.0",
+      "category": "输出",
+      "difficulty": "core",
+      "description": "从 Gaussian 日志读出正确级别的电子能量与热化学量，核对波函数与可比性，让结论都配上行号、参数与引用。",
+      "default_task": "",
+      "task_kind": "",
+      "required": [
+        "run_id",
+        "method",
+        "basis",
+        "charge",
+        "multiplicity",
+        "solvent"
+      ],
+      "acceptance": [
+        "每条结论都带日志文件名与行号，且读取位置与方法级别匹配",
+        "报告写全方法/基组/溶剂/色散/温度/电荷多重度/程序版本与证据行号",
+        "compare_runs 判为可比；若不可比，原因已写进报告且不给出排序",
+        "二进制文件（chk/fch/wfn/cube/rwf）未被声称已解析，只说明用户侧导出路径"
+      ],
+      "steps": [
+        "用 project_state/list_runs/sync_run 锁定运行并同步日志",
+        "按方法级别在日志中定位电子能量，区分 ZPE 与热化学量",
+        "用 read_log_summary/compare_runs 建证据链，必要时读原始日志",
+        "核查程序差异、重复文献、实验结构三类可信性问题",
+        "按报告模板输出结论、行号、可复现参数与引用"
+      ],
+      "triggers": [
+        "该从输出文件哪里读电子能量",
+        "这个能量或自由能可信吗",
+        "怎么引用方法、基组和程序",
+        "重复不出文献里的计算数据",
+        "需要 fch/wfn/cube/rwf 做波函数分析",
+        "两个结果能不能直接放在一起比"
+      ],
+      "keywords": [
+        "SCF Done",
+        "EUMP2",
+        "CCSD(T)",
+        "双杂化",
+        "ZPE",
+        "fch",
+        "wfn",
+        "cube",
+        "rwf",
+        "compare_runs"
+      ],
+      "tools": [
+        "project_state",
+        "list_runs",
+        "sync_run",
+        "read_log_summary",
+        "parse_run",
+        "read_run_file",
+        "get_plan_input",
+        "set_plan_input",
+        "compare_runs",
+        "remote_list",
+        "remote_read_text",
+        "search_literature"
+      ],
+      "sources": [
+        {
+          "id": 488,
+          "title": "谈谈该从Gaussian输出文件中的什么地方读电子能量",
+          "url": "http://sobereva.com/488"
+        },
+        {
+          "id": 55,
+          "title": "高斯fch文件与wfn波函数文件的介绍及转换方法",
+          "url": "http://sobereva.com/55"
+        },
+        {
+          "id": 125,
+          "title": "Gaussian型cube文件简介及读、写方法和简单应用",
+          "url": "http://sobereva.com/125"
+        },
+        {
+          "id": 112,
+          "title": "提取Gaussian的rwf文件信息的工具rwfdump简介",
+          "url": "http://sobereva.com/112"
+        },
+        {
+          "id": 314,
+          "title": "Gaussian中用TDDFT计算激发态和吸收、荧光、磷光光谱的方法",
+          "url": "http://sobereva.com/314"
+        },
+        {
+          "id": 573,
+          "title": "谈谈不同量子化学程序计算结果的差异问题",
+          "url": "http://sobereva.com/573"
+        },
+        {
+          "id": 678,
+          "title": "谈谈重复不出来计算化学文献里的数据的可能原因",
+          "url": "http://sobereva.com/678"
+        },
+        {
+          "id": 569,
+          "title": "实验测定分子结构的方法以及将实验结构用于量子化学计算需要注意的问题",
+          "url": "http://sobereva.com/569"
+        },
+        {
+          "id": 370,
+          "title": "写计算化学文章时引用理论方法、基组、程序时应注意的问题",
+          "url": "http://sobereva.com/370"
+        }
+      ],
+      "path": "gaussian-output-evidence/SKILL.md",
+      "updated": "2026-11-21"
+    },
+    {
+      "id": "gaussian-install-env",
+      "name": "安装与运行环境",
+      "version": "1.0.0",
+      "category": "环境",
+      "difficulty": "core",
+      "description": "从探测、上传 g16.tbz、bsd/install 到环境文件和水分子单点验证，并给出装不上、跑不动的排查顺序。",
+      "default_task": "",
+      "task_kind": "",
+      "required": [
+        "集群主机与账号",
+        "g16.tbz 安装包（版本、是否 AVX2）",
+        "安装目录",
+        "scratch 目录",
+        "物理核数与物理内存",
+        "分区与 walltime"
+      ],
+      "acceptance": [
+        "gaussian_status 显示 Gaussian 16 可用",
+        "界面验证显示通过（版本、作业号、SCF 能量）",
+        "正式水分子单点运行 Normal termination，且有 SCF Done 行号",
+        "%nprocshared/%mem 未超调度申请，无许可、库、内存、磁盘报错"
+      ],
+      "steps": [
+        "用 gaussian_status 探测环境，未找到时引导用户上传并一键安装",
+        "确认解压目录、bsd/install 与环境文件（g16root、GAUSS_SCRDIR、profile）",
+        "让用户在界面做水分子单点验证，记录界面显示的版本、作业号与 SCF 能量",
+        "需要可复核证据时建正式水分子单点方案，提交后读日志核验",
+        "失败时按 找不到 g16→许可→库/指令集→内存→磁盘→调度 排查"
+      ],
+      "triggers": [
+        "gaussian_status 显示未安装或不可用",
+        "Gaussian 装不上、找不到 g16",
+        "作业一提交就失败或立刻结束",
+        "Unable to allocate memory 或磁盘满",
+        "想确认超算环境能不能算 Gaussian",
+        "安装后怎么验证"
+      ],
+      "keywords": [
+        "g16root",
+        "GAUSS_SCRDIR",
+        "bsd/install",
+        "g16.profile",
+        "%nprocshared",
+        "%mem",
+        "gaussian_status",
+        "Slurm"
+      ],
+      "tools": [
+        "project_state",
+        "gaussian_status",
+        "list_runs",
+        "sync_run",
+        "read_run_file",
+        "read_log_summary",
+        "parse_run",
+        "add_structure",
+        "create_plan",
+        "preview_plan",
+        "get_plan_input",
+        "set_plan_input",
+        "add_to_batch",
+        "submit_batch",
+        "request_submission"
+      ],
+      "sources": [
+        {
+          "id": 439,
+          "title": "Gaussian的安装方法及运行时的相关问题",
+          "url": "http://sobereva.com/439"
+        },
+        {
+          "id": 258,
+          "title": "使用Gaussian时的几个实用脚本和命令",
+          "url": "http://sobereva.com/258"
+        }
+      ],
+      "path": "gaussian-install-env/SKILL.md",
+      "updated": "2026-11-21"
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pkuhpc-gaussian16-superagent"
+version = "0.2.0"
+description = "PKUHPC-Gaussian16-SuperAgent：北大超算 Gaussian 16 桌面工作台"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+authors = [{ name = "PKU HPC Gaussian Workbench" }]
+dependencies = [
+  "PySide6>=6.6",
+  "asyncssh>=2.14",
+  "cclib>=1.8",
+  "numpy>=1.26",
+  "httpx>=0.27",
+  "keyring>=24",
+  "pypdf>=4.0",
+  "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+chem = ["rdkit>=2023.9"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "pyinstaller>=6.13"]
+
+[project.gui-scripts]
+pkuhpc-g16 = "pkuhpc_g16.app:main"
+
+[project.scripts]
+pkuhpc-g16-cli = "pkuhpc_g16.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pkuhpc_g16 = [
+  "resources/*",
+  "resources/viewer/*",
+  "resources/icons/*",
+  "resources/templates/*",
+  "resources/skills/*",
+  "resources/skills/**/*",
+  "storage/migrations/*.sql",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "-q"
