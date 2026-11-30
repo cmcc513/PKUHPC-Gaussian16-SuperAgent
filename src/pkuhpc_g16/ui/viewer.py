@@ -1,10 +1,16 @@
-"""Read-only 3D structure viewer backed by the bundled 3Dmol.js."""
+"""Read-only 3D viewer backed by the bundled 3Dmol.js.
+
+``ViewerWidget`` is the reusable piece: the structure dialog and the
+「波函数分析」sub-page both embed it, so molecules, orbital isosurfaces and PNG
+export all go through one code path.
+"""
 
 from __future__ import annotations
 
 import base64
 import json
 from pathlib import Path
+from typing import Callable
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtWidgets import (
@@ -29,6 +35,141 @@ except ImportError:  # pragma: no cover - WebEngine is optional at runtime
     QWebEngineView = None
 
 
+class ViewerWidget(QWidget):
+    """3Dmol view with graceful fallback to a text label (no WebEngine).
+
+    ``eager=False`` defers creating the Chromium view until something is actually
+    rendered — creating one per tab is slow and left nothing but teardown crashes
+    in tests that never look at the 3D view.
+    """
+
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        hint: str = "左键旋转 · 滚轮缩放 · 右键平移",
+        eager: bool = True,
+    ):
+        super().__init__(parent)
+        self.web = None
+        self.fallback_label: QLabel | None = None
+        self._pending: list[str] = []
+        self._loaded = False
+        self._hint = hint
+        self._layout = QVBoxLayout(self)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        if eager:
+            self.ensure_view()
+
+    def ensure_view(self) -> bool:
+        """Create the WebEngine view on demand; returns ``True`` when available."""
+        if self.web is not None:
+            return True
+        if self.fallback_label is not None:
+            return False
+        if QWebEngineView is None:
+            self._make_fallback()
+            return False
+        try:
+            self.web = QWebEngineView(self)
+            self.web.load(QUrl.fromLocalFile(str(viewer_dir() / "index.html")))
+            self.web.loadFinished.connect(self._on_loaded)
+            self._layout.addWidget(self.web, 1)
+            return True
+        except Exception:  # noqa: BLE001 - fall back to text
+            self.web = None
+            self._make_fallback()
+            return False
+
+    def _make_fallback(self) -> None:
+        self.fallback_label = QLabel(f"三维显示组件不可用。\n\n{self._hint}")
+        self.fallback_label.setWordWrap(True)
+        self.fallback_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self._layout.addWidget(self.fallback_label, 1)
+
+    # -- rendering --------------------------------------------------------
+    def _on_loaded(self, ok: bool) -> None:
+        self._loaded = bool(ok)
+        if not ok:
+            return
+        pending, self._pending = self._pending, []
+        for script in pending:
+            self._run(script)
+
+    def _run(self, script: str) -> None:
+        self.ensure_view()
+        if self.web is None:
+            return
+        if not self._loaded:
+            self._pending.append(script)
+            return
+        self.web.page().runJavaScript(script)
+
+    def show_molecule(self, xyz: str) -> None:
+        self._run(f"showMolecule({json.dumps(xyz)});")
+
+    def show_volume(
+        self,
+        cube_text: str,
+        *,
+        xyz: str = "",
+        iso: float = 0.02,
+        positive: str = "#e5484d",
+        negative: str = "#3fb0f0",
+        opacity: float = 0.85,
+        clear: bool = True,
+    ) -> None:
+        payload = json.dumps(
+            {
+                "cube": cube_text,
+                "xyz": xyz,
+                "iso": float(iso),
+                "pos": positive,
+                "neg": negative,
+                "opacity": float(opacity),
+                "clear": bool(clear),
+            }
+        )
+        self._run(f"showVolume({payload});")
+
+    def reset_view(self) -> None:
+        self._run("if (viewer) { viewer.removeAllShapes(); viewer.removeAllSurfaces(); viewer.render(); }")
+
+    # -- export -----------------------------------------------------------
+    def export_png(self, path: str | Path, on_done: Callable[[bool, str], None] | None = None) -> None:
+        target = str(path)
+
+        def finish(ok: bool, message: str) -> None:
+            if on_done is not None:
+                on_done(ok, message)
+
+        if self.web is None:
+            pixmap = self.fallback_label.grab() if self.fallback_label is not None else None
+            if pixmap is None or pixmap.isNull() or not pixmap.save(target, "PNG"):
+                finish(False, f"无法写入 {target}")
+                return
+            finish(True, target)
+            return
+
+        def receive(data_uri) -> None:
+            if isinstance(data_uri, str) and "," in data_uri:
+                try:
+                    Path(target).write_bytes(base64.b64decode(data_uri.split(",", 1)[1]))
+                    finish(True, target)
+                    return
+                except Exception:  # noqa: BLE001 - fall back to a viewport grab
+                    pass
+            pixmap = self.web.grab() if self.web is not None else None
+            if pixmap is None or pixmap.isNull() or not pixmap.save(target, "PNG"):
+                finish(False, f"无法写入 {target}")
+                return
+            finish(True, target)
+
+        self.web.page().runJavaScript(
+            "(typeof viewer !== 'undefined' && viewer) ? viewer.pngURI() : ''", receive
+        )
+
+
 class StructureViewerDialog(QDialog):
     def __init__(self, structure: Structure, parent: QWidget | None = None):
         super().__init__(parent)
@@ -36,27 +177,18 @@ class StructureViewerDialog(QDialog):
         self.setWindowTitle(f"{structure.name} · {structure.formula}")
         self.resize(900, 620)
         layout = QHBoxLayout(self)
-        self.web = None
-        self.fallback_label: QLabel | None = None
-        if QWebEngineView is not None:
-            try:
-                self.web = QWebEngineView(self)
-                page = viewer_dir() / "index.html"
-                self.web.load(QUrl.fromLocalFile(str(page)))
-                self.web.loadFinished.connect(self._inject)
-                layout.addWidget(self.web, 1)
-            except Exception:  # noqa: BLE001 - fall back to text
-                self.web = None
-        if self.web is None:
-            text = QLabel(
-                "三维显示组件不可用。\n\n"
-                + structure.to_xyz()
-                + "\n提示：安装 PySide6-WebEngine 后可以旋转查看。"
-            )
-            text.setTextInteractionFlags(Qt.TextSelectableByMouse)
-            self.fallback_label = text
-            layout.addWidget(text, 1)
+        self.viewer = ViewerWidget(
+            self,
+            hint=structure.to_xyz() + "\n提示：安装 PySide6-WebEngine 后可以旋转查看。",
+            eager=True,
+        )
+        # Kept for callers that poke at the raw widgets (existing tests do this).
+        self.web = self.viewer.web
+        self.fallback_label = self.viewer.fallback_label
+        layout.addWidget(self.viewer, 1)
         layout.addWidget(self._measurement_panel())
+        if self.web is not None:
+            self.web.loadFinished.connect(self._inject)
 
     def _measurement_panel(self) -> QWidget:
         panel = QWidget()
@@ -83,7 +215,10 @@ class StructureViewerDialog(QDialog):
         self.result.setWordWrap(True)
         layout.addWidget(self.result)
         layout.addWidget(QLabel("<b>组成</b>"))
-        formula = QLabel(f"{self.structure.formula}\n{len(self.structure.atoms)} 个原子\n电荷 {self.structure.charge}，多重度 {self.structure.multiplicity}")
+        formula = QLabel(
+            f"{self.structure.formula}\n{len(self.structure.atoms)} 个原子\n"
+            f"电荷 {self.structure.charge}，多重度 {self.structure.multiplicity}"
+        )
         formula.setWordWrap(True)
         layout.addWidget(formula)
         export_png = QPushButton("导出 PNG 图片…")
@@ -164,8 +299,7 @@ class StructureViewerDialog(QDialog):
     def _inject(self, ok: bool) -> None:
         if not ok or self.web is None:
             return
-        xyz = json.dumps(self.structure.to_xyz())
-        self.web.page().runJavaScript(f"showMolecule({xyz});")
+        self.viewer.show_molecule(self.structure.to_xyz())
 
 
 def show_structure(structure: Structure, parent: QWidget | None = None) -> None:

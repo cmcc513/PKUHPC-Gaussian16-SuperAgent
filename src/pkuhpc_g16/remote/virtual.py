@@ -528,6 +528,8 @@ class VirtualShell:
             return self._cmd_scancel(args)
         if name in ("g16", "g09"):
             return self._cmd_g16(args, stdin)
+        if name == "formchk":
+            return self._cmd_formchk(args)
         if name in ("wget", "curl"):
             return "", f"{name}: unable to resolve host address (login node has no internet access)\n", 4
         if name == "hostname":
@@ -1158,8 +1160,33 @@ class VirtualShell:
         log, status = self.cluster.emulate_g16(data, dict(self.env))
         if output_path:
             self.cluster.fs.write(output_path, log.encode("utf-8"))
+        # A real run writes the checkpoint named by %chk; the emulator stores the
+        # input there so the offline formchk step has something to convert.
+        try:
+            from ..gaussian.gjf import chk_name_of
+
+            chk = chk_name_of(data)
+        except Exception:  # noqa: BLE001 - emulator must never fail because of this
+            chk = ""
+        if chk:
+            self.cluster.fs.write(
+                self.resolve(chk), ("#emulated checkpoint\n" + data).encode("utf-8")
+            )
+        if output_path:
             return "", "", status
         return log, "", status
+
+    def _cmd_formchk(self, args: list[str]) -> tuple[str, str, int]:
+        files = [a for a in args if not a.startswith("-")]
+        if not files:
+            return "", "formchk: missing input file\n", 2
+        source = self.resolve(files[0])
+        if not self.cluster.fs.exists(source):
+            return "", f"formchk: cannot open {files[0]}: No such file or directory\n", 2
+        target = self.resolve(files[1]) if len(files) > 1 else source[:-4] + ".fch"
+        text = self.cluster.fs.read(source).decode("utf-8", errors="replace")
+        self.cluster.fs.write(target, synthetic_fchk(text).encode("utf-8"))
+        return f" Read {files[0]} and wrote {posixpath.basename(target)}\n", "", 0
 
 
 # ---------------------------------------------------------------------------
@@ -1173,6 +1200,71 @@ class VirtualUser:
     otp: str = "123456"
     needs_otp: bool = True
     preinstalled_gaussian: bool = False
+
+
+def synthetic_fchk(source_text: str) -> str:
+    """Turn an emulated checkpoint back into a minimal Gaussian fchk.
+
+    Only the fields the workbench reads are populated (atoms, electrons, a few
+    orbital energies); Multiwfn itself is never run against these files.
+    """
+    from ..gaussian.gjf import parse_gjf
+
+    try:
+        data = parse_gjf(source_text)
+        atoms = data.atoms
+        charge = data.charge
+        multiplicity = data.multiplicity
+    except Exception:  # noqa: BLE001 - fall back to a water molecule
+        atoms = []
+        charge = 0
+        multiplicity = 1
+    if not atoms:
+        from ..domain.models import Atom
+
+        atoms = [
+            Atom("O", 0.0, 0.0, 0.0),
+            Atom("H", 0.757, 0.586, 0.0),
+            Atom("H", -0.757, 0.586, 0.0),
+        ]
+    from ..gaussian.gjf import ATOMIC_NUMBER
+
+    numbers = [ATOMIC_NUMBER.get(atom.symbol, 6) for atom in atoms]
+    total_z = sum(numbers)
+    electrons = total_z - charge
+    nalpha = (electrons + (multiplicity - 1)) // 2
+    nbeta = electrons - nalpha
+    nmo = max(nalpha + 3, len(atoms) * 2)
+    b2a = 1.0 / 0.529177210903
+    lines = ["Title Card Required", "SP        REMUL  B3LYP"]
+    lines.append(f"{'Number of atoms':<40} I   {len(atoms):12d}")
+    lines.append(f"{'Charge':<40} I   {charge:12d}")
+    lines.append(f"{'Multiplicity':<40} I   {multiplicity:12d}")
+    lines.append(f"{'Number of electrons':<40} I   {electrons:12d}")
+    lines.append(f"{'Number of alpha electrons':<40} I   {nalpha:12d}")
+    lines.append(f"{'Number of beta electrons':<40} I   {nbeta:12d}")
+    lines.append(f"{'Number of basis functions':<40} I   {nmo:12d}")
+    lines.append(f"{'Number of independent functions':<40} I   {nmo:12d}")
+    lines.append(f"{'Atomic numbers':<40} I   N={len(atoms):12d}")
+    for start in range(0, len(numbers), 6):
+        lines.append("".join(f"{value:12d}" for value in numbers[start : start + 6]))
+    lines.append(f"{'Nuclear charges':<40} R   N={len(atoms):12d}")
+    for start in range(0, len(numbers), 5):
+        lines.append(
+            "".join(f"{float(value):16.8E}" for value in numbers[start : start + 5])
+        )
+    coords: list[float] = []
+    for atom in atoms:
+        coords.extend((atom.x * b2a, atom.y * b2a, atom.z * b2a))
+    lines.append(f"{'Current cartesian coordinates':<40} R   N={len(coords):12d}")
+    for start in range(0, len(coords), 5):
+        lines.append("".join(f"{value:16.8E}" for value in coords[start : start + 5]))
+    energies = [-0.70 + 0.02 * index for index in range(nalpha)]
+    energies += [0.05 + 0.02 * index for index in range(nmo - nalpha)]
+    lines.append(f"{'Alpha Orbital Energies':<40} R   N={len(energies):12d}")
+    for start in range(0, len(energies), 5):
+        lines.append("".join(f"{value:16.8E}" for value in energies[start : start + 5]))
+    return "\n".join(lines) + "\n"
 
 
 class VirtualCluster:

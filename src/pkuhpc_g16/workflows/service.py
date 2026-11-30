@@ -44,7 +44,7 @@ from ..gaussian.environment import (
     probe as probe_environment,
     verify_installation,
 )
-from ..gaussian.gjf import describe_job, parse_gjf
+from ..gaussian.gjf import chk_name_of, describe_job, parse_gjf
 from ..gaussian.input_builder import InputBuildError, build_input, normalise_custom_input, preflight
 from ..gaussian.parser import parse_gaussian_log
 from ..remote import files
@@ -914,7 +914,9 @@ class WorkflowService:
             "stderr": f"slurm-{run.job_id}.err" if run.job_id else "",
         }
         if include_chk:
-            remote_files["chk"] = "input.chk"
+            chk_name = self.local_chk_name(run)
+            if chk_name:
+                remote_files["chk"] = chk_name
         records: list[FileRecord] = []
         for role, name in remote_files.items():
             if not name:
@@ -948,6 +950,144 @@ class WorkflowService:
         self.store.log_event("user", "run.sync", "run", run.id, "ok", {"files": [r.role for r in records]})
         self._emit("run.synced", {"run": run, "files": records})
         return records
+
+    def local_input_text(self, run: RunRecord) -> str:
+        """Contents of the submitted ``input.gjf`` (local copy written at submit time)."""
+        path = self.store.abspath(f"{run.local_dir}/{INPUT_NAME}")
+        if path.exists():
+            try:
+                return path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                return ""
+        record = self.store.get_file(run.id, "input")
+        if record and record.local_relpath:
+            candidate = self.store.abspath(record.local_relpath)
+            if candidate.exists():
+                return candidate.read_text(encoding="utf-8", errors="replace")
+        return ""
+
+    def local_chk_name(self, run: RunRecord) -> str:
+        """File name written by ``%chk=`` in this run's input (``""`` when absent)."""
+        return chk_name_of(self.local_input_text(run))
+
+    def local_fchk(self, run_id: str) -> Path | None:
+        """Where the downloaded ``input.fchk`` lives for a run, if it exists."""
+        record = self.store.get_file(run_id, "fchk")
+        if record and record.local_relpath:
+            candidate = self.store.abspath(record.local_relpath)
+            if candidate.exists():
+                return candidate
+        run = self.store.get_run(run_id)
+        if run is None:
+            return None
+        candidate = self.store.abspath(f"{run.local_dir}/input.fchk")
+        return candidate if candidate.exists() else None
+
+    async def prepare_fchk(
+        self,
+        run: RunRecord,
+        *,
+        force: bool = False,
+        on_progress: Callable[[str, int, int], None] | None = None,
+    ) -> FileRecord:
+        """Run ``formchk`` on the cluster and download ``input.fchk``.
+
+        No size threshold and no second confirmation: the user (or the agent)
+        asked for the wavefunction, so it is fetched and the caller reports the
+        size afterwards.
+        """
+
+        def report(stage: str, done: int = 0, total: int = 0) -> None:
+            if on_progress is not None:
+                try:
+                    on_progress(stage, done, total)
+                except Exception:  # noqa: BLE001 - progress must never break the transfer
+                    pass
+
+        if not run.state.terminal:
+            raise WorkflowError(
+                "作业还没有结束",
+                object=run.display_name,
+                next_step="等任务结束后再提取 fchk（未结束的作业没有完整 chk）。",
+            )
+        if not run.job_id:
+            raise WorkflowError(
+                "该运行没有作业号",
+                object=run.display_name,
+                next_step="先同步提交结果，确认作业号后再提取 fchk。",
+            )
+        input_text = self.local_input_text(run)
+        chk_name = chk_name_of(input_text)
+        if not chk_name:
+            raise WorkflowError(
+                "该作业没有写 chk 文件，需重算并保留 %chk",
+                object=run.display_name,
+                next_step="在方案里改用带 %chk 的输入（默认方案已带），重新提交后再提取 fchk。",
+                detail=f"input.gjf 中没有 %chk 行（本地副本：{run.local_dir}/{INPUT_NAME}）",
+            )
+        local_dir = self.store.abspath(run.local_dir)
+        local_dir.mkdir(parents=True, exist_ok=True)
+        target = local_dir / "input.fchk"
+        existing = self.store.get_file(run.id, "fchk")
+        if existing and target.exists() and target.stat().st_size > 0 and not force:
+            return existing
+
+        environment = self.cached_environment(run.cluster_id, run.username)
+        activation = environment.activation_command() if environment else ""
+        report("正在连接集群")
+        transport = await self.connections.get_login(run.cluster_id, run.username, "提取 fchk")
+        remote_fchk = posixpath.join(run.remote_dir, "input.fchk")
+        quoted_dir = _shell_quote(run.remote_dir)
+        quoted_chk = _shell_quote(chk_name)
+        command = f"cd {quoted_dir} && {activation} && formchk {quoted_chk} input.fchk" if activation else (
+            f"cd {quoted_dir} && formchk {quoted_chk} input.fchk"
+        )
+        report("正在 formchk")
+        result = await transport.run(command)
+        if not result.ok:
+            detail = (result.stderr or result.stdout or "").strip()
+            if "not found" in detail.lower() or "command not found" in detail.lower():
+                next_step = "先在「连接与设置 → Gaussian 环境」探测或安装 Gaussian（formchk 随安装提供）。"
+            else:
+                next_step = "确认作业确实生成了 chk（job 正常结束），并检查远端磁盘空间。"
+            raise WorkflowError(
+                "formchk 失败",
+                object=f"{run.display_name}（{chk_name}）",
+                next_step=next_step,
+                detail=detail[-2000:] or f"命令：{command}",
+            )
+        sftp = await transport.sftp()
+        info = await sftp.stat(remote_fchk)
+        if info is None or info.size <= 0:
+            raise WorkflowError(
+                "formchk 没有生成 input.fchk",
+                object=run.display_name,
+                next_step="检查远端 chk 是否完整；必要时重跑作业保留 %chk。",
+                detail=(result.stdout or result.stderr or "")[-2000:],
+            )
+        total = info.size
+        report("正在下载 fchk", 0, total)
+
+        def progress(update) -> None:
+            report("正在下载 fchk", int(update.transferred), int(update.total or total))
+
+        size, checksum = await files.download_file(
+            transport, remote_fchk, target, progress=progress
+        )
+        report("已下载 fchk", size, total)
+        record = self.store.upsert_file(
+            run.id,
+            "fchk",
+            f"{run.local_dir}/input.fchk",
+            remote_fchk,
+            size=size,
+            sha256=checksum,
+        )
+        self.store.log_event(
+            "user", "run.fchk", "run", run.id, "ok", {"size": size, "chk": chk_name}
+        )
+        self._emit("run.fchk", {"run": run, "file": record})
+        return record
 
     def local_log(self, run: RunRecord) -> Path | None:
         record = self.store.get_file(run.id, "log")
@@ -1053,6 +1193,11 @@ class WorkflowService:
 def _slug(value: str) -> str:
     text = re.sub(r"[^A-Za-z0-9]+", "-", value).strip("-").lower()
     return text[:40] or "job"
+
+
+def _shell_quote(value: str) -> str:
+    """Single-quote a remote path so spaces and ``$`` stay literal."""
+    return "'" + str(value).replace("'", "'\"'\"'") + "'"
 
 
 def _job_name(plan: PlanRevision, run_id: str = "") -> str:

@@ -15,6 +15,7 @@
 | 设计计算 | 导入 XYZ/SDF/GJF 或从 SMILES 生成；填方法、基组、溶剂、核数、内存、分区、QOS、时限；生成 `input.gjf` + `run.sbatch` 预览；预检拦截明显错误；也可直接编辑原始输入写扫描、限制性优化、赝势、混合基组、Link1 |
 | 提交与监控 | 方案加入左侧批次，一次「提交批次」批准并提交；监控作业号、排队原因、Gaussian 阶段、科学检查、机时费；支持同步解析、取消、比较、重命名 |
 | 看结果 | 能量、自由能、振动、热化学、多任务对比表、日志证据行号；导出 Markdown/CSV；三维结构查看（随包 3Dmol.js）与最终几何导出 |
+| 波函数分析 | 把集群上的作业变成 fchk（formchk + 下载），在本机用 Multiwfn 做分子轨道等值面、QTAIM 拓扑与原子电荷；结果页有独立子页，也可让 Agent 调用；Multiwfn 需自行下载（不随包分发） |
 | 问 Agent | 会话管理、模型与思考强度、上下文用量与自动压缩、附件（文本/图片/PDF）、工具输出默认折叠、跑完弹气泡；46 个工具覆盖建结构、改内坐标、提交、解析、量几何、绘图；19 个内置 Gaussian 技能 |
 | 算成本 | 按公开价目估算机时费（0.01 元），可设限额、余额低于阈值时启动提醒 |
 
@@ -64,6 +65,17 @@ Agent 会自己加结构、建方案、预检、加入批次；手动权限（�
 
 不想用 Agent 也可以手搓：**设计计算 → 导入 XYZ/SDF/GJF** → 填方法与资源 → **生成方案** → **预检** → **加入到批次** → 左侧 **提交批次**。
 
+### 第 5 步（可选）本机波函数分析：Multiwfn
+
+想画轨道、做 QTAIM 或算原子电荷时，先把 [Multiwfn](http://sobereva.com/multiwfn) 下载并**完整解压**到本机（同一目录必须有 `libiomp5md.dll`），然后：
+
+1. **连接与设置 → 外部程序**：勾选“启用 Multiwfn”，把路径指到 `Multiwfn.exe`，点 **测试**（能看到版本号即成功）；默认网格质量与线程数也可在这里改。
+2. 到 **任务监控** 选中一个**已结束**的运行 → **formchk 并下载 fchk**（不弹体积确认，下完会告诉你文件大小）。
+3. 到 **结果与报告 → 波函数分析**：选分析类型（分子轨道 / QTAIM / 原子电荷）→ 填参数 → **运行**；左侧可以旋转等值面，右侧是临界点表或电荷表，可导出 PNG / CSV。
+4. 也可以直接对 Agent 说“帮我看看这个体系的 HOMO 和 LUMO”“做个 QTAIM 分析”，它会调用同一套能力。
+
+> **引用要求**：Multiwfn 免学术使用，但用它的结果发表时必须在**正文**引用 J. Comput. Chem. 33, 580 (2012) 与 J. Chem. Phys. 161, 082503 (2024)。本软件不随包分发 Multiwfn。
+
 ## 三、注意事项
 
 ### 3.1 软件使用
@@ -76,6 +88,8 @@ Agent 会自己加结构、建方案、预检、加入批次；手动权限（�
 6. **数据都在本地**：设置与日志在 `%APPDATA%\PKUHPC-Gaussian16-SuperAgent`，项目数据是项目目录里的 `project.sqlite3`；密码与 API 密钥存 Windows 凭据管理器。软件不上传任何数据，网络只用于超算 SSH 和你要用的模型／搜索 API。
 7. **离线示例项目的能量是模拟器产生的**，只用来熟悉界面；虚拟集群的结果**不能用于科研结论**。
 8. 机时费、多集群切换、附件与绘图都是较新的功能，正式用于课题前建议先拿一个已知答案的小体系对一遍。
+9. **Multiwfn 只在本机跑**：不在集群上调用，也不随包分发。未启用/路径错/缺 `libiomp5md.dll` 时，监控页按钮、波函数分析子页与 Agent 工具都会给出同一句「未找到 Multiwfn，请从官网下载并设置路径」。
+10. 波函数分析依赖 fchk：作业输入必须写 `%chk=`（默认方案已带）。外部分子给的 fchk 只被引用（登记路径与 SHA256），不会复制进项目。
 
 ### 3.2 如何用好 Agent
 
@@ -97,9 +111,9 @@ Agent 会自己加结构、建方案、预检、加入批次；手动权限（�
 
 | 文档 | 内容 |
 | --- | --- |
-| [docs/使用说明.md](docs/使用说明.md) | 逐页操作说明：Agent 每项能力、计算偏好、机时费、附件、绘图与沙箱 |
+| [docs/使用说明.md](docs/使用说明.md) | 逐页操作说明：Agent 每项能力、计算偏好、机时费、附件、绘图与沙箱、波函数分析 |
 | [docs/Gaussian安装与验证.md](docs/Gaussian安装与验证.md) | 一键安装流程、环境变量、常见报错 |
-| [docs/架构.md](docs/架构.md) | 模块划分与数据流 |
+| [docs/架构.md](docs/架构.md) | 模块划分与数据流（含波函数分析子系统） |
 | [docs/虚拟集群与离线测试.md](docs/虚拟集群与离线测试.md) | 不联网怎么演示、怎么跑测试 |
 | [docs/联调清单.md](docs/联调清单.md) | 各集群需要核实的主机、分区、QOS |
 | [docs/规格对照.md](docs/规格对照.md) | 需求与实现的逐项对照 |
@@ -121,8 +135,24 @@ powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1   # 打包 EX
 .\dist\PKUHPC-Gaussian16-SuperAgent\PKUHPC-Gaussian16-SuperAgent.exe --selfcheck dist\selfcheck-report.txt
 ```
 
-## 六、许可证与免责声明
+真机波函数分析自检（**需要真实 Multiwfn**，不进 CI）：把发行包解压到工作区之外（例如 `%LOCALAPPDATA%\PKUHPC-Gaussian16-SuperAgent\multiwfn-dist`），然后
+
+```powershell
+python scripts\multiwfn_smoke.py    # 用发行包 examples 里的 benzene.fch / oxirane.fchk 跑三条菜谱
+python scripts\multiwfn_record.py <Multiwfn.exe> <某个.fch> 200 3 "21-22" 2 1 0 q   # 录制/复核菜谱
+```
+
+`multiwfn_smoke.py` 会打印耗时与产物；`multiwfn_record.py` 是开发工具，把菜单序列与产物落到临时目录，用于新增菜谱时录制（不随安装包分发）。
+
+## 六、许可证与致谢
 
 本项目以 [MIT 许可证](LICENSE) 发布。它**不是北京大学的官方发布物**，与北京大学、Gaussian, Inc.、DeepSeek 均无隶属关系；使用学校超算和 Gaussian 时须遵守学校规定与软件许可协议，请勿以学校名义分发，也不要提交、分发受许可限制的安装介质。
+
+程序内的波函数分析由 **Multiwfn** 完成。特别感谢作者**卢天（Tian Lu）博士**与北京科音自然科学研究中心（Beijing Kein Research Center for Natural Sciences）长期免费提供这套程序；Multiwfn 不随本软件分发，请自行从 <http://sobereva.com/multiwfn> 获取。使用 Multiwfn 得到的任何结果发表时，必须在正文引用：
+
+1. Tian Lu, Feiwu Chen, *J. Comput. Chem.* **33**, 580 (2012). DOI: 10.1002/jcc.22885
+2. Tian Lu, *J. Chem. Phys.* **161**, 082503 (2024). DOI: 10.1063/5.0216272
+
+同时感谢 Gaussian 16（Gaussian, Inc.）、cclib、3Dmol.js、PySide6/Qt、matplotlib、numpy、pypdf、AsyncSSH 等程序与开源项目。
 
 参考资料：北大超算使用指南与 Slurm/Gaussian 页面（见 [docs/联调清单.md](docs/联调清单.md)）；sobereva《Gaussian 的安装方法及运行时的相关问题》<http://sobereva.com/439>；Gaussian 热化学白皮书 <https://gaussian.com/wp-content/uploads/dl/thermo.pdf>；cclib <https://cclib.github.io/data.html>；3Dmol.js <https://www.3dmol.org/doc/>。关键日志样本已裁剪放入 `tests/fixtures/`。

@@ -5,7 +5,7 @@
 ;   powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1 -SkipTests
 
 #define MyAppName "PKUHPC-Gaussian16-SuperAgent"
-#define MyAppVersion "0.2.0"
+#define MyAppVersion "0.3.0"
 #define MyAppPublisher "PKU HPC Gaussian Workbench"
 #define MyAppExeName "PKUHPC-Gaussian16-SuperAgent.exe"
 

@@ -1,0 +1,12 @@
+ ----------------   CP     4,     Type (3,-1)   ----------------
+ Connected atoms:     1(O )   --     2(H )
+ Position (Bohr):        0.715000000000    0.554000000000    0.000000000000
+ Density of all electrons:  0.2500000000E+00
+ Laplacian of electron density: -0.8000000000E+00
+ Eigenvalues of Hessian: -0.7000000000E+00 -0.6000000000E+00  0.5000000000E+00
+ Ellipticity of electron density:    0.012300
+ ----------------   CP     5,     Type (3,+1)   ----------------
+ Position (Bohr):        0.000000000000    0.000000000000    1.200000000000
+ Density of all electrons:  0.1000000000E-01
+ Laplacian of electron density:  0.2000000000E+00
+ Ellipticity of electron density:  0.000000

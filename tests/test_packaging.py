@@ -112,3 +112,16 @@ def test_app_sets_the_window_icon_and_taskbar_identity():
     assert "setWindowIcon" in source
     assert "SetCurrentProcessExplicitAppUserModelID" in source
     assert "icon_file()" in source
+
+
+def test_version_is_consistent_across_packaging_metadata():
+    """升版本要同时改四处；漏一处就会出现“关于”写 0.3.0、EXE 属性写 0.2.0.0 的错位。"""
+    from pkuhpc_g16 import __version__
+
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert f'version = "{__version__}"' in pyproject
+    version_info = (ROOT / "scripts" / "version_info.txt").read_text(encoding="utf-8")
+    assert f"FileVersion', '{__version__}.0'" in version_info
+    assert f"ProductVersion', '{__version__}.0'" in version_info
+    installer = (ROOT / "scripts" / "installer.iss").read_text(encoding="utf-8")
+    assert f'#define MyAppVersion "{__version__}"' in installer

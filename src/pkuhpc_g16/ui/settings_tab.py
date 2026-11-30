@@ -78,6 +78,7 @@ class SettingsTab(QWidget):
         self.tabs.addTab(self._search_page(), "搜索 API")
         self.tabs.addTab(self._agent_page(), "Agent")
         self.tabs.addTab(self._billing_page(), "机时费与余额")
+        self.tabs.addTab(self._external_page(), "外部程序")
         self.tabs.addTab(self._extensions_page(), "模板与扩展")
 
     # -- connection -------------------------------------------------------
@@ -787,6 +788,128 @@ class SettingsTab(QWidget):
             )
 
         self.bridge.submit(run(), on_done=done, on_error=lambda exc: self.search_status.setText(f"失败：{exc}"))
+
+    # -- external programs ------------------------------------------------
+    def _external_page(self) -> QWidget:
+        from ..multiwfn import locator
+
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.multiwfn_check = QCheckBox("启用 Multiwfn（本机波函数分析：分子轨道 / QTAIM / 原子电荷）")
+        self.multiwfn_check.setChecked(bool(self.settings.multiwfn.enabled))
+        self.multiwfn_check.toggled.connect(self._save_multiwfn)
+        layout.addWidget(self.multiwfn_check)
+
+        path_row = QHBoxLayout()
+        self.multiwfn_path = QLineEdit(self.settings.multiwfn.exe_path)
+        self.multiwfn_path.setPlaceholderText(r"例如 C:\Multiwfn\Multiwfn.exe")
+        self.multiwfn_path.editingFinished.connect(self._save_multiwfn)
+        path_row.addWidget(self.multiwfn_path, 1)
+        browse = QPushButton("浏览…")
+        browse.clicked.connect(self._browse_multiwfn)
+        path_row.addWidget(browse)
+        layout.addLayout(path_row)
+
+        form = QFormLayout()
+        self.multiwfn_threads = QSpinBox()
+        self.multiwfn_threads.setRange(1, 128)
+        self.multiwfn_threads.setValue(max(1, int(self.settings.multiwfn.nthreads)))
+        self.multiwfn_threads.valueChanged.connect(self._save_multiwfn)
+        form.addRow("线程数", self.multiwfn_threads)
+        self.multiwfn_quality = QComboBox()
+        for value, label in (("low", "低（约 12.5 万点）"), ("medium", "中（约 51 万点）"), ("high", "高（约 173 万点）")):
+            self.multiwfn_quality.addItem(label, value)
+        self.multiwfn_quality.setCurrentIndex(
+            max(0, self.multiwfn_quality.findData(self.settings.multiwfn.quality))
+        )
+        self.multiwfn_quality.currentIndexChanged.connect(self._save_multiwfn)
+        form.addRow("默认网格质量", self.multiwfn_quality)
+        layout.addLayout(form)
+
+        buttons = QHBoxLayout()
+        test = QPushButton("测试")
+        test.clicked.connect(self._test_multiwfn)
+        buttons.addWidget(test)
+        site = QPushButton("打开官网")
+        site.clicked.connect(self._open_multiwfn_site)
+        buttons.addWidget(site)
+        buttons.addStretch(1)
+        layout.addLayout(buttons)
+
+        self.multiwfn_status = QLabel("")
+        self.multiwfn_status.setWordWrap(True)
+        layout.addWidget(self.multiwfn_status)
+
+        licence = QLabel(
+            "Multiwfn 是第三方免费程序，本软件不随包分发：请从官网下载后在上面的路径里指向 Multiwfn.exe"
+            "（发行包需完整解压，同目录必须有 libiomp5md.dll）。\n\n"
+            + locator.CITATION_TEXT
+            + "\n（要求写在正文，而不是补充材料。）"
+        )
+        licence.setWordWrap(True)
+        licence.setStyleSheet("color:#8b949e;")
+        layout.addWidget(licence)
+        layout.addStretch(1)
+        self.refresh_multiwfn()
+        return page
+
+    def refresh_multiwfn(self) -> None:
+        if not hasattr(self, "multiwfn_status"):
+            return
+        from ..multiwfn import locator
+
+        info = locator.probe(self.settings.multiwfn)
+        if info.usable:
+            self.multiwfn_status.setText(
+                f"可用：Multiwfn {info.version}（{info.exe_path}，{info.nthreads} 线程）"
+            )
+            self.multiwfn_status.setStyleSheet("color:#3fb950;")
+        else:
+            self.multiwfn_status.setText(f"{locator.UNAVAILABLE_TEXT}\n原因：{info.detail or info.error}")
+            self.multiwfn_status.setStyleSheet("color:#f85149;")
+
+    def _save_multiwfn(self) -> None:
+        config = self.settings.multiwfn
+        config.enabled = self.multiwfn_check.isChecked()
+        config.exe_path = self.multiwfn_path.text().strip()
+        config.nthreads = int(self.multiwfn_threads.value())
+        config.quality = str(self.multiwfn_quality.currentData() or "medium")
+        config.probe_cache = {}
+        self.settings.save()
+        self.refresh_multiwfn()
+
+    def _browse_multiwfn(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "选择 Multiwfn.exe", "", "可执行文件 (*.exe);;所有文件 (*)")
+        if not path:
+            return
+        self.multiwfn_path.setText(path)
+        if not self.multiwfn_check.isChecked():
+            self.multiwfn_check.setChecked(True)
+        self._save_multiwfn()
+
+    def _test_multiwfn(self) -> None:
+        from ..multiwfn import locator
+
+        self._save_multiwfn()
+        info = locator.probe(self.settings.multiwfn, use_cache=False)
+        self.settings.save()
+        if info.usable:
+            self.multiwfn_status.setText(
+                f"测试通过：Multiwfn {info.version} · DLL 已就绪 · {info.nthreads} 线程"
+                f"（探测 {info.probe_seconds:.1f} s）"
+            )
+            self.multiwfn_status.setStyleSheet("color:#3fb950;")
+        else:
+            self.multiwfn_status.setText(f"{locator.UNAVAILABLE_TEXT}\n原因：{info.detail or info.error}")
+            self.multiwfn_status.setStyleSheet("color:#f85149;")
+
+    def _open_multiwfn_site(self) -> None:
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        from ..multiwfn import locator
+
+        QDesktopServices.openUrl(QUrl(locator.OFFICIAL_SITE))
 
     # -- extensions -------------------------------------------------------
     def _agent_page(self) -> QWidget:

@@ -18,6 +18,7 @@ from ..domain.models import (
     Observation,
     PlanRevision,
     Project,
+    MultiwfnCall,
     ResourceRequest,
     RunRecord,
     RunState,
@@ -547,6 +548,34 @@ class ProjectStore:
                     ),
                 )
 
+    def add_observations(self, run_id: str, observations: Iterable[Observation]) -> None:
+        """Insert observations without touching rows written by other parsers."""
+        with self.db.transaction() as conn:
+            for obs in observations:
+                conn.execute(
+                    "INSERT INTO observations(id, run_id, quantity, value, unit, raw_value, raw_unit, section, line,"
+                    " parser_version, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        obs.id,
+                        run_id,
+                        obs.quantity,
+                        obs.value,
+                        obs.unit,
+                        obs.raw_value,
+                        obs.raw_unit,
+                        obs.section,
+                        obs.line,
+                        obs.parser_version,
+                        obs.created_at,
+                    ),
+                )
+
+    def delete_observations_like(self, run_id: str, prefix: str) -> None:
+        with self.db.transaction() as conn:
+            conn.execute(
+                "DELETE FROM observations WHERE run_id = ? AND quantity LIKE ?", (run_id, f"{prefix}%")
+            )
+
     def list_observations(self, run_id: str) -> list[Observation]:
         return [
             Observation(
@@ -962,10 +991,77 @@ class ProjectStore:
         safe = "".join(c if c.isalnum() or c in "-_. " else "_" for c in name).strip() or "report"
         return self.root / "reports" / safe
 
+    # ------------------------------------------------------------------
+    # Multiwfn calls
+    # ------------------------------------------------------------------
+    def upsert_multiwfn_call(self, call: MultiwfnCall) -> MultiwfnCall:
+        with self.db.transaction() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO multiwfn_calls(id, project_id, run_id, recipe_id, recipe_version,"
+                " multiwfn_version, workdir, params_json, input_relpath, input_sha256, status, stdout_relpath,"
+                " result_json, error, started_at, finished_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    call.id,
+                    call.project_id,
+                    call.run_id,
+                    call.recipe_id,
+                    call.recipe_version,
+                    call.multiwfn_version,
+                    call.workdir,
+                    call.params_json,
+                    call.input_relpath,
+                    call.input_sha256,
+                    call.status,
+                    call.stdout_relpath,
+                    call.result_json,
+                    call.error,
+                    call.started_at,
+                    call.finished_at,
+                ),
+            )
+        return call
+
+    def get_multiwfn_call(self, call_id: str) -> MultiwfnCall | None:
+        row = self.db.query_one("SELECT * FROM multiwfn_calls WHERE id = ?", (call_id,))
+        return _multiwfn_call_from_row(row) if row else None
+
+    def list_multiwfn_calls(self, run_id: str = "", limit: int = 50) -> list[MultiwfnCall]:
+        if run_id:
+            rows = self.db.query(
+                "SELECT * FROM multiwfn_calls WHERE run_id = ? ORDER BY started_at DESC LIMIT ?",
+                (run_id, limit),
+            )
+        else:
+            rows = self.db.query(
+                "SELECT * FROM multiwfn_calls ORDER BY started_at DESC LIMIT ?", (limit,)
+            )
+        return [_multiwfn_call_from_row(row) for row in rows]
+
 
 # ----------------------------------------------------------------------
 # row mapping
 # ----------------------------------------------------------------------
+
+def _multiwfn_call_from_row(row: sqlite3.Row) -> MultiwfnCall:
+    return MultiwfnCall(
+        id=row["id"],
+        project_id=row["project_id"],
+        run_id=row["run_id"],
+        recipe_id=row["recipe_id"],
+        recipe_version=row["recipe_version"],
+        multiwfn_version=row["multiwfn_version"],
+        workdir=row["workdir"],
+        params_json=row["params_json"],
+        input_relpath=row["input_relpath"],
+        input_sha256=row["input_sha256"],
+        status=row["status"],
+        stdout_relpath=row["stdout_relpath"],
+        result_json=row["result_json"],
+        error=row["error"],
+        started_at=row["started_at"],
+        finished_at=row["finished_at"],
+    )
+
 
 def _structure_from_row(row: sqlite3.Row, project_id: str) -> Structure:
     atoms = [Atom(**a) for a in json_loads(row["atoms_json"], [])]

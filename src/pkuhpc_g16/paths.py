@@ -72,6 +72,23 @@ def viewer_dir() -> Path:
     return resource_root() / "viewer"
 
 
+def multiwfn_recipe_dir() -> Path:
+    return resource_root() / "multiwfn" / "recipes"
+
+
+def multiwfn_work_root() -> Path:
+    """Scratch root for Multiwfn runs: short, ASCII and outside the project tree."""
+    if sys.platform.startswith("win"):
+        base = Path(os.environ.get("LOCALAPPDATA", app_data_dir()))
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Caches"
+    else:
+        base = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+    path = base / "PKUHPC-Gaussian16-SuperAgent" / "multiwfn"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def skill_library_dir() -> Path:
     """Skill library root: repo ``skills/`` in source runs, bundled copy when frozen."""
     bundled = resource_root() / "skills"

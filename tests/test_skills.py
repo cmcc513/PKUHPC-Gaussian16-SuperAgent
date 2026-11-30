@@ -16,10 +16,11 @@ REGISTERED_RE = re.compile(r'self\._add\(\s*\n\s*"([a-z_]+)"')
 
 def test_library_is_complete_and_well_formed():
     library = skills_module.library_skills()
-    assert len(library) == 19
+    assert len(library) == 21
     ids = {item.id for item in library}
     assert "gaussian-scan" in ids and "gaussian-basis-ecp" in ids
     assert "gaussian-attachments" in ids
+    assert "multiwfn-analysis" in ids and "multiwfn-fchk" in ids
     expected_sections = [
         "什么时候用",
         "不适用与转交",

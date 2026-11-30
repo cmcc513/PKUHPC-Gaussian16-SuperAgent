@@ -1,0 +1,27 @@
+{
+  "id": "charges.mulliken",
+  "version": 1,
+  "name": "Mulliken 原子电荷",
+  "description": "主菜单 7 → 5 → 1：输出每个原子的布居与净电荷（屏幕输出，由解析器读取）。",
+  "kind": "charges",
+  "parser": "charges_mulliken",
+  "draft": false,
+  "multiwfn_version_min": "2026.01.01",
+  "timeout_s": 600,
+  "menu": [
+    "7",
+    "5",
+    "1",
+    "n",
+    "0",
+    "0",
+    "q"
+  ],
+  "params": {},
+  "outputs": [],
+  "expect": [
+    "Population:",
+    "Total net charge"
+  ],
+  "notes": "录制于 Multiwfn 2026.11.29：7(布居分析)→5(Mulliken)→1(输出布居与电荷)→n(不写 .chg 文件)→0→0→q。"
+}

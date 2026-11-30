@@ -236,6 +236,20 @@ def format_gaussian_input(data: GaussianInput) -> str:
     return "\n".join(lines)
 
 
+def chk_name_of(input_text: str) -> str:
+    """Return the file name written by ``%chk=`` (not the full path), or ``""``.
+
+    Gaussian puts the checkpoint next to the working directory, so only the last
+    path component matters.  ``%chk`` may be quoted or use Windows separators.
+    """
+    match = re.search(r"(?im)^\s*%chk\s*=\s*(.+?)\s*$", input_text or "")
+    if not match:
+        return ""
+    raw = match.group(1).strip().strip('"').strip("'")
+    name = raw.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1].strip()
+    return name
+
+
 def describe_job(input_text: str) -> str:
     """Short Chinese label for the job type actually written in a Gaussian input.
 

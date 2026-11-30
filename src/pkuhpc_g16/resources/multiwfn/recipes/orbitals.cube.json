@@ -1,0 +1,29 @@
+{
+  "id": "orbitals.cube",
+  "version": 1,
+  "name": "分子轨道 cube",
+  "description": "用 200 → 3 生成指定轨道的 cube 文件（每轨道单独一个文件），用于 3D 等值面渲染。",
+  "kind": "orbitals",
+  "parser": "orbitals",
+  "draft": false,
+  "multiwfn_version_min": "2026.01.01",
+  "timeout_s": 1800,
+  "menu": ["200", "3", "{orbitals}", "{quality}", "1", "0", "q"],
+  "params": {
+    "orbitals": {
+      "type": "token",
+      "required": true,
+      "pattern": "^[0-9][0-9,\\- ]*$",
+      "help": "轨道序号表达式，例如 21-22 或 20,21,22（由服务层把 HOMO/LUMO 解析成序号）"
+    },
+    "quality": {
+      "type": "enum",
+      "default": "medium",
+      "values": {"low": "1", "medium": "2", "high": "3"},
+      "help": "网格质量：low≈12.5 万点，medium≈51 万点，high≈173 万点"
+    }
+  },
+  "outputs": ["*orb*.cub"],
+  "expect": ["has been exported to"],
+  "notes": "录制于 Multiwfn 2026.11.29：200 → 3 → 轨道列表 → 网格质量(1/2/3) → 1(每轨道单独 cube) → 0(返回 Part 2 菜单) → q。单次只接受一个别名(h/l)，因此服务层统一换算成数字序号。"
+}

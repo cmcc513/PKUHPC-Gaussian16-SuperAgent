@@ -79,6 +79,10 @@ class ResultsTab(QWidget):
         self.tabs.addTab(self.comparison_table, "比较")
         self.report_view = QTextBrowser()
         self.tabs.addTab(self.report_view, "报告预览")
+        from .wavefunction_panel import WavefunctionPanel
+
+        self.wavefunction = WavefunctionPanel(self.bridge, self.settings, self.service)
+        self.tabs.addTab(self.wavefunction, "波函数分析")
         right_layout.addWidget(self.tabs, 1)
 
         actions = QHBoxLayout()
@@ -106,6 +110,8 @@ class ResultsTab(QWidget):
     def set_service(self, service: WorkflowService) -> None:
         self.service = service
         self.comparison = None
+        if hasattr(self, "wavefunction"):
+            self.wavefunction.set_service(service)
         self.refresh_runs()
 
     def refresh_runs(self) -> None:
@@ -149,6 +155,10 @@ class ResultsTab(QWidget):
         if not runs:
             return
         run = runs[0]
+        if hasattr(self, "wavefunction"):
+            self.wavefunction.set_run(run)
+            if len(runs) > 1:
+                self.wavefunction.status.setText("波函数分析只处理单个运行")
         report = self.service.report(run)
         self._output_structure: Structure | None = None
         self.output_structure_button.setEnabled(False)

@@ -25,6 +25,7 @@
     try {
       const v = ensureViewer();
       v.removeAllModels();
+      v.removeAllSurfaces();
       v.addModel(xyz, "xyz");
       v.setStyle({}, { stick: { radius: 0.12 }, sphere: { scale: 0.26 } });
       v.zoomTo();
@@ -32,6 +33,34 @@
       return true;
     } catch (err) {
       document.getElementById("hint").textContent = "3D 显示失败：" + err;
+      return false;
+    }
+  }
+  // Orbital / density isosurface from a Gaussian cube. Positive and negative
+  // lobes get different colours so the phase is visible at a glance.
+  function showVolume(payload) {
+    try {
+      const v = ensureViewer();
+      if (payload.clear !== false) {
+        v.removeAllSurfaces();
+        v.removeAllShapes();
+        v.removeAllModels();
+      }
+      if (payload.xyz) {
+        v.addModel(payload.xyz, "xyz");
+        v.setStyle({ model: 0 }, { stick: { radius: 0.12 }, sphere: { scale: 0.24 } });
+      }
+      const volume = new $3Dmol.VolumeData(payload.cube, "cube");
+      const common = { opacity: payload.opacity === undefined ? 0.85 : payload.opacity };
+      v.addIsosurface(volume, Object.assign({}, common, { isoval: payload.iso, color: payload.pos }));
+      v.addIsosurface(volume, Object.assign({}, common, { isoval: -payload.iso, color: payload.neg }));
+      v.zoomTo();
+      v.render();
+      document.getElementById("hint").textContent =
+        "等值面 iso = ±" + payload.iso + " · 红=正相位 蓝=负相位";
+      return true;
+    } catch (err) {
+      document.getElementById("hint").textContent = "等值面渲染失败：" + err;
       return false;
     }
   }

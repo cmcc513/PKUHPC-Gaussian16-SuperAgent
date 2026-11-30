@@ -1,0 +1,27 @@
+{
+  "id": "charges.hirshfeld",
+  "version": 1,
+  "name": "Hirshfeld 原子电荷",
+  "description": "主菜单 7 → 1：用内置自由原子密度做 Hirshfeld 布居，输出每个原子的电荷。",
+  "kind": "charges",
+  "parser": "charges_hirshfeld",
+  "draft": false,
+  "multiwfn_version_min": "2026.01.01",
+  "timeout_s": 600,
+  "menu": [
+    "7",
+    "1",
+    "1",
+    "n",
+    "0",
+    "0",
+    "q"
+  ],
+  "params": {},
+  "outputs": [],
+  "expect": [
+    "Hirshfeld charge of atom",
+    "Summing up all charges"
+  ],
+  "notes": "录制于 Multiwfn 2026.11.29：7→1(Hirshfeld)→1(内置球化自由原子密度)→n(不写 .chg)→0→0→q。"
+}

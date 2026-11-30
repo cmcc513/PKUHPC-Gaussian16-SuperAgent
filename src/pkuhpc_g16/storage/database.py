@@ -12,7 +12,7 @@ from typing import Iterator
 from ..domain.errors import StoreClosedError
 from ..paths import resource_root
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 MIGRATIONS_DIR_NAME = "migrations"
 _MIGRATIONS = {
     1: "001_init.sql",
@@ -22,6 +22,7 @@ _MIGRATIONS = {
     5: "005_attachments.sql",
     6: "006_autonomy.sql",
     7: "007_run_billing.sql",
+    8: "008_multiwfn.sql",
 }
 
 

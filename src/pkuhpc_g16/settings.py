@@ -52,6 +52,61 @@ def default_clusters() -> list[ClusterConfig]:
 
 
 @dataclass
+class MultiwfnConfig:
+    """Local Multiwfn installation the workbench may call.
+
+    Multiwfn is not redistributed: the user downloads it, points this config at
+    ``Multiwfn.exe`` and everything else follows from the probe result.
+    """
+
+    enabled: bool = False
+    exe_path: str = ""
+    nthreads: int = 4
+    quality: str = "medium"
+    timeout_s: int = 900
+    keep_workdir: bool = False
+    probe_cache: dict[str, Any] = field(default_factory=dict)
+
+    QUALITIES = ("low", "medium", "high")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "enabled": self.enabled,
+            "exe_path": self.exe_path,
+            "nthreads": self.nthreads,
+            "quality": self.quality,
+            "timeout_s": self.timeout_s,
+            "keep_workdir": self.keep_workdir,
+            "probe_cache": self.probe_cache,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any] | None) -> "MultiwfnConfig":
+        data = data or {}
+        try:
+            nthreads = int(data.get("nthreads", 4) or 4)
+        except (TypeError, ValueError):
+            nthreads = 4
+        try:
+            timeout_s = int(data.get("timeout_s", 900) or 900)
+        except (TypeError, ValueError):
+            timeout_s = 900
+        quality = str(data.get("quality") or "medium").strip().lower()
+        if quality not in cls.QUALITIES:
+            quality = "medium"
+        cache = data.get("probe_cache")
+        return cls(
+            enabled=bool(data.get("enabled", False)),
+            exe_path=str(data.get("exe_path") or ""),
+            nthreads=min(128, max(1, nthreads)),
+            quality=quality,
+            timeout_s=min(7200, max(30, timeout_s)),
+            keep_workdir=bool(data.get("keep_workdir", False)),
+            probe_cache=dict(cache) if isinstance(cache, dict) else {},
+        )
+
+
+@dataclass
 class ComputePreference:
     """Device-level compute preference the agent and the design form both honour.
 
@@ -104,6 +159,7 @@ class AppSettings:
     auto_compact_ratio: float = 0.5
     allow_agent_python: bool = True
     compute_preference: ComputePreference = field(default_factory=ComputePreference)
+    multiwfn: MultiwfnConfig = field(default_factory=MultiwfnConfig)
     billing_accounts: dict[str, dict[str, Any]] = field(default_factory=dict)
     billing_entries: list[dict[str, Any]] = field(default_factory=list)
 
@@ -180,6 +236,7 @@ class AppSettings:
         settings.auto_compact_ratio = min(0.95, max(0.2, ratio))
         settings.allow_agent_python = bool(data.get("allow_agent_python", True))
         settings.compute_preference = ComputePreference.from_dict(data.get("compute_preference"))
+        settings.multiwfn = MultiwfnConfig.from_dict(data.get("multiwfn"))
         settings.billing_accounts = {
             str(key): dict(value)
             for key, value in (data.get("billing_accounts") or {}).items()
@@ -216,6 +273,7 @@ class AppSettings:
             "auto_compact_ratio": self.auto_compact_ratio,
             "allow_agent_python": self.allow_agent_python,
             "compute_preference": self.compute_preference.to_dict(),
+            "multiwfn": self.multiwfn.to_dict(),
             "billing_accounts": self.billing_accounts,
             "billing_entries": self.billing_entries,
         }

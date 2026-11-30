@@ -19,12 +19,12 @@ VSVersionInfo(
           [
             StringStruct('CompanyName', 'PKU HPC Gaussian Workbench'),
             StringStruct('FileDescription', 'PKUHPC-Gaussian16-SuperAgent 北大超算 Gaussian 16 智能工作台'),
-            StringStruct('FileVersion', '0.2.0.0'),
+            StringStruct('FileVersion', '0.3.0.0'),
             StringStruct('InternalName', 'PKUHPC-Gaussian16-SuperAgent'),
             StringStruct('LegalCopyright', 'MIT License; Copyright (c) 2026 DavidHuang.'),
             StringStruct('OriginalFilename', 'PKUHPC-Gaussian16-SuperAgent.exe'),
             StringStruct('ProductName', 'PKUHPC-Gaussian16-SuperAgent'),
-            StringStruct('ProductVersion', '0.2.0.0'),
+            StringStruct('ProductVersion', '0.3.0.0'),
             StringStruct('Comments', 'Gaussian 16 workbench for PKU HPC; not an official PKU release.')
           ]
         )

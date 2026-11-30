@@ -23,6 +23,8 @@
 | [计算结果配图（plot_chart / run_python）](gaussian-figures/SKILL.md) | 输出 | 咨询/决策 | 画个图；画图给我看；做个对比图 | core |
 | [输出证据与可信性](gaussian-output-evidence/SKILL.md) | 输出 | 咨询/决策 | 该从输出文件哪里读电子能量；这个能量或自由能可信吗；怎么引用方法、基组和程序 | core |
 | [安装与运行环境](gaussian-install-env/SKILL.md) | 环境 | 咨询/决策 | gaussian_status 显示未安装或不可用；Gaussian 装不上、找不到 g16；作业一提交就失败或立刻结束 | core |
+| [波函数分析（Multiwfn）](multiwfn-analysis/SKILL.md) | 输出 | 咨询/决策 | 做波函数分析；画个轨道图；看 HOMO 和 LUMO；做 QTAIM 或 AIM 分析；算原子电荷 | core |
+| [fchk 提取与波函数文件管理](multiwfn-fchk-evidence/SKILL.md) | 流程 | 咨询/决策 | 下载 fchk；提取 chk；formchk；我有本地 fchk；波函数文件在哪 | core |
 
 ## 按分类
 
@@ -62,3 +64,13 @@
 ### 环境
 
 - **安装与运行环境**（`gaussian-install-env`）：从探测、上传 g16.tbz、bsd/install 到环境文件和水分子单点验证，并给出装不上、跑不动的排查顺序。
+
+### 波函数分析（本机 Multiwfn）
+
+- **波函数分析（Multiwfn：轨道 / QTAIM / 原子电荷）**（`multiwfn-analysis`）：先 prepare_fchk 拿到 fchk，再按需跑分子轨道 cube、QTAIM 拓扑或原子电荷，解释图与表，未启用时用统一话术。
+- **fchk 提取与波函数文件管理**（`multiwfn-fchk`）：从已结束的运行取出 chk→fchk 并下载，或登记本地波函数文件；管好哈希、失败原因与大文件下载的信息告知。
+
+### 波函数分析（本机 Multiwfn）
+
+- **波函数分析（Multiwfn：轨道 / QTAIM / 原子电荷）**（`multiwfn-analysis`）：先 prepare_fchk 拿到 fchk，再按需跑分子轨道 cube、QTAIM 拓扑或原子电荷，解释图与表，未启用时用统一话术。
+- **fchk 提取与波函数文件管理**（`multiwfn-fchk`）：从已结束的运行取出 chk→fchk 并下载，或登记本地波函数文件；管好哈希、失败原因与大文件下载的信息告知。

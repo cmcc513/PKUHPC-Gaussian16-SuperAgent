@@ -1,0 +1,16 @@
+{
+  "id": "qtaim.topology",
+  "version": 1,
+  "name": "QTAIM 拓扑分析",
+  "description": "从核位置、原子对中点和三原子中心搜临界点，生成键路径并导出 CPs.txt / bpcp.txt / CPprop.txt。",
+  "kind": "qtaim",
+  "parser": "qtaim",
+  "draft": false,
+  "multiwfn_version_min": "2026.01.01",
+  "timeout_s": 1800,
+  "menu": ["2", "2", "3", "4", "8", "-5", "9", "0", "-4", "4", "0", "7", "-1", "-10", "q"],
+  "params": {},
+  "outputs": ["CPs.txt", "bpcp.txt", "*CPprop.txt"],
+  "expect": ["new critical points"],
+  "notes": "录制于 Multiwfn 2026.11.29：2(拓扑)→2(核位置,3,-3)→3(原子对中点,3,-1)→4(三原子中心,3,+1)→8(生成键路径)→-5→9(导出 bpcp.txt)→0→-4→4(导出 CPs.txt)→0→7→-1(全部 CP 属性写入 CPprop.txt，跳过最贵的 ESP)→-10→q。"
+}

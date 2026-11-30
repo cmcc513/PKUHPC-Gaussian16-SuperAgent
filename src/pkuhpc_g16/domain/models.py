@@ -578,6 +578,28 @@ class Observation:
 
 
 @dataclass
+class MultiwfnCall:
+    """One local Multiwfn invocation, kept for reproducibility and history."""
+
+    id: str
+    project_id: str
+    run_id: str = ""
+    recipe_id: str = ""
+    recipe_version: int = 1
+    multiwfn_version: str = ""
+    workdir: str = ""
+    params_json: str = "{}"
+    input_relpath: str = ""
+    input_sha256: str = ""
+    status: str = "running"
+    stdout_relpath: str = ""
+    result_json: str = "{}"
+    error: str = ""
+    started_at: str = field(default_factory=utcnow)
+    finished_at: str = ""
+
+
+@dataclass
 class Project:
     id: str
     name: str

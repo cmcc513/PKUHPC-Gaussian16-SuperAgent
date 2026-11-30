@@ -186,6 +186,11 @@ class MonitorTab(QWidget):
         sync = QPushButton("同步并解析")
         sync.clicked.connect(self._sync)
         controls.addWidget(sync)
+        self.fchk_button = QPushButton("formchk 并下载 fchk")
+        self.fchk_button.setToolTip("把该运行的 chk 转成 fchk 并下载到本机，用于「结果与报告 → 波函数分析」")
+        self.fchk_button.setEnabled(False)
+        self.fchk_button.clicked.connect(self._prepare_fchk)
+        controls.addWidget(self.fchk_button)
         cancel = QPushButton("取消作业")
         cancel.clicked.connect(self._cancel)
         controls.addWidget(cancel)
@@ -315,6 +320,7 @@ class MonitorTab(QWidget):
 
     def _show_details(self) -> None:
         runs = self._selected_runs()
+        self._refresh_fchk_button(runs)
         if not runs:
             self.details.clear()
             return
@@ -349,6 +355,60 @@ class MonitorTab(QWidget):
         self.details.setHtml("<br>".join(lines))
 
     # -- actions ----------------------------------------------------------
+    def _refresh_fchk_button(self, runs: list[RunRecord]) -> None:
+        button = getattr(self, "fchk_button", None)
+        if button is None:
+            return
+        run = runs[0] if len(runs) == 1 else None
+        button.setEnabled(bool(run and run.state.terminal and run.job_id))
+
+    def _prepare_fchk(self) -> None:
+        runs = self._selected_runs()
+        if len(runs) != 1:
+            QMessageBox.information(self, "formchk", "请选择一个已结束的运行。")
+            return
+        run = runs[0]
+        if not run.state.terminal:
+            QMessageBox.information(self, "formchk", "作业还没有结束，无法提取 fchk。")
+            return
+        self.fchk_button.setEnabled(False)
+
+        def progress(stage: str, done: int, total: int) -> None:
+            if total:
+                self.summary.setText(f"{stage} {done / (1024 * 1024):.1f}/{total / (1024 * 1024):.1f} MB")
+            else:
+                self.summary.setText(stage)
+
+        async def work():
+            return await self.service.prepare_fchk(run, on_progress=progress)
+
+        self.bridge.submit(
+            work(),
+            on_done=self._fchk_ready,
+            on_error=self._fchk_failed,
+        )
+
+    def _fchk_ready(self, record) -> None:
+        if not self._store_available():
+            return
+        path = self.service.store.abspath(record.local_relpath)
+        size_mb = record.size / (1024 * 1024)
+        self.summary.setText(f"已下载 {path.name}（{size_mb:.2f} MB）")
+        self.refresh_table()
+        QMessageBox.information(
+            self,
+            "fchk 已下载",
+            f"{path}\n{size_mb:.2f} MB\nSHA256 {record.sha256[:16]}…\n\n"
+            "到「结果与报告 → 波函数分析」即可做分子轨道 / QTAIM / 原子电荷分析。",
+        )
+
+    def _fchk_failed(self, error) -> None:
+        if not self._store_available():
+            return
+        self.summary.setText(str(error))
+        self._refresh_fchk_button(self._selected_runs())
+        QMessageBox.warning(self, "提取 fchk 失败", str(error))
+
     def _refresh(self, selected_only: bool = True, silent: bool = False) -> None:
         if not self._store_available():
             return

@@ -1787,6 +1787,153 @@
       ],
       "path": "gaussian-install-env/SKILL.md",
       "updated": "2026-11-21"
+    },
+    {
+      "id": "multiwfn-analysis",
+      "name": "波函数分析（Multiwfn：轨道 / QTAIM / 原子电荷）",
+      "version": "1.0.0",
+      "category": "输出",
+      "difficulty": "core",
+      "description": "把集群上算完的 Gaussian 作业变成可用的波函数分析：先 prepare_fchk 拿到 fchk，再按需跑分子轨道 cube、QTAIM 拓扑或原子电荷，解释图与表，并处理未启用 Multiwfn 时的统一话术。",
+      "default_task": "",
+      "task_kind": "",
+      "required": [
+        "要分析的运行（必须已结束）或一个本地 fchk 路径",
+        "想要的分析类型：分子轨道、QTAIM 拓扑还是原子电荷",
+        "轨道分析的轨道列表（默认 HOMO,LUMO）"
+      ],
+      "acceptance": [
+        "先调用 multiwfn_status；未启用时按统一话术回答，不假装执行",
+        "结果里带 HOMO/LUMO 能量与 gap（轨道）、BCP 的 ρ/∇²ρ/ε（QTAIM）或电荷总和校验（电荷）",
+        "图（轨道切片、QTAIM 键路径图、电荷着色图）已在对话中显示，且与表格数值一致",
+        "明确告知用户：使用 Multiwfn 得到的数值在发表时必须在正文引用程序原文",
+        "不把 Multiwfn 结果当作 Gaussian 日志的替代：能量、收敛、频率仍以日志为准"
+      ],
+      "steps": [
+        "调用 multiwfn_status 看 enabled/version；未启用就给出「未找到 Multiwfn，请从官网下载并设置路径」并指到「连接与设置 → 外部程序」",
+        "用 run_id（已结束的运行）或用户给的本地 fchk_path；只有 run_id 时先 prepare_fchk（会下载约 xx MB，发起前用一句话告知用户）",
+        "轨道：multiwfn_orbitals(run_id 或 fchk_path, orbitals=HOMO,LUMO, quality=medium)；需要更多轨道用 HOMO-1/LUMO+2 或 21-23",
+        "QTAIM：multiwfn_qtaim(...)；读 bcp 表的 ρ、∇²ρ、ε 与连接原子",
+        "电荷：multiwfn_charges(..., scheme=mulliken 或 hirshfeld)；先看电荷求和是否等于体系总电荷",
+        "需要核对原始输出时用 multiwfn_read_output(call_id, start_line, max_lines)",
+        "解释时把数值与化学结论对应：HOMO-LUMO gap 谈反应性、ε 谈键的共价性、QTAIM 的 BCP 数谈成键/环结构"
+      ],
+      "triggers": [
+        "做波函数分析",
+        "画个轨道图",
+        "看 HOMO 和 LUMO",
+        "做 QTAIM 或 AIM 分析",
+        "算原子电荷",
+        "Multiwfn"
+      ],
+      "keywords": [
+        "HOMO",
+        "LUMO",
+        "轨道",
+        "等值面",
+        "QTAIM",
+        "AIM",
+        "临界点",
+        "BCP",
+        "原子电荷",
+        "Mulliken",
+        "Hirshfeld",
+        "fchk",
+        "formchk",
+        "Multiwfn"
+      ],
+      "tools": [
+        "multiwfn_status",
+        "prepare_fchk",
+        "multiwfn_orbitals",
+        "multiwfn_qtaim",
+        "multiwfn_charges",
+        "multiwfn_read_output"
+      ],
+      "sources": [
+        {
+          "id": "multiwfn-site",
+          "title": "Multiwfn 官网（下载与手册）",
+          "url": "http://sobereva.com/multiwfn"
+        },
+        {
+          "id": "multiwfn-cite-2012",
+          "title": "Tian Lu, Feiwu Chen, J. Comput. Chem. 33, 580 (2012)",
+          "url": "https://doi.org/10.1002/jcc.22885"
+        },
+        {
+          "id": "multiwfn-cite-2024",
+          "title": "Tian Lu, J. Chem. Phys. 161, 082503 (2024)",
+          "url": "https://doi.org/10.1063/5.0216272"
+        },
+        {
+          "id": "workbench-guide",
+          "title": "PKUHPC-Gaussian16-SuperAgent 使用说明（波函数分析）",
+          "url": "internal:docs/使用说明.md"
+        }
+      ],
+      "path": "multiwfn-analysis/SKILL.md",
+      "updated": "2026-11-30"
+    },
+    {
+      "id": "multiwfn-fchk",
+      "name": "fchk 提取与波函数文件管理（prepare_fchk / 本地 fchk）",
+      "version": "1.0.0",
+      "category": "流程",
+      "difficulty": "core",
+      "description": "从已结束的 Gaussian 运行里安全地取出 chk→fchk 并下载到本机，或登记一个本地波函数文件；管好目录、哈希、失败原因与大文件下载的信息告知。",
+      "default_task": "",
+      "task_kind": "",
+      "required": [
+        "运行 ID（必须已结束）或本地波函数文件路径",
+        "用户是否希望强制重新生成"
+      ],
+      "acceptance": [
+        "下载前用一句话告知用户将下载约 xx MB 的 fchk 到本地，但不等确认、不设阈值",
+        "返回 fchk 的绝对路径、字节数与 SHA256",
+        "下载失败时给出可直接执行的下一步（重算保留 %chk / 检查 formchk / 检查磁盘）",
+        "本地文件只登记路径与哈希、不复制进项目"
+      ],
+      "steps": [
+        "list_runs 找到状态为完成/失败且带 job_id 的运行；未结束的运行没有完整 chk",
+        "检查该运行 input.gjf 是否写了 %chk；没有就说明需要重算保留 chk，而不是硬跑 formchk",
+        "调用 prepare_fchk(run_id)；已在本地且哈希一致时工具会直接返回，force=true 才重下",
+        "拿到路径后交给 multiwfn_orbitals / multiwfn_qtaim / multiwfn_charges（传 run_id 或 fchk_path 均可）",
+        "用户已有本地 fchk 时，直接把绝对路径传给上面三个工具（扩展名 .fchk/.fch/.molden/.wfn/.wfx），不要复制进项目"
+      ],
+      "triggers": [
+        "下载 fchk",
+        "提取 chk",
+        "formchk",
+        "我有本地 fchk",
+        "波函数文件在哪"
+      ],
+      "keywords": [
+        "fchk",
+        "chk",
+        "formchk",
+        "波函数",
+        "wfn",
+        "wfx",
+        "molden",
+        "哈希",
+        "SHA256"
+      ],
+      "tools": ["prepare_fchk", "list_runs", "multiwfn_status"],
+      "sources": [
+        {
+          "id": "gaussian-formchk",
+          "title": "Gaussian formchk 工具说明",
+          "url": "https://gaussian.com/utilities/"
+        },
+        {
+          "id": "workbench-guide",
+          "title": "PKUHPC-Gaussian16-SuperAgent 使用说明（fchk）",
+          "url": "internal:docs/使用说明.md"
+        }
+      ],
+      "path": "multiwfn-fchk-evidence/SKILL.md",
+      "updated": "2026-11-30"
     }
   ]
 }

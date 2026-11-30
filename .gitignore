@@ -12,6 +12,10 @@ dist/
 node_modules/
 *.log
 selfcheck*.txt
+# Third-party Multiwfn distribution (never redistributed)
+Multiwfn_*_bin_*/
+Multiwfn_*_src_*.7z
+*.fchk
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm

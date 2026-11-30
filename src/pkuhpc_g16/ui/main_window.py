@@ -684,7 +684,17 @@ class MainWindow(QMainWindow):
             f"{APP_NAME_ZH}\n版本 {__version__}\n\n"
             "面向北大超算的 Gaussian 16 桌面工作台。\n"
             "离线模式使用本地虚拟集群；真实集群需要本人用密码和手机令牌登录。\n"
-            "本软件不包含 Gaussian 程序本体。",
+            "本软件不包含 Gaussian 程序本体。\n\n"
+            "致谢\n"
+            "—— 波函数分析由 Multiwfn 完成，特别感谢其作者卢天（Tian Lu）博士\n"
+            "   以及北京科音自然科学研究中心（Beijing Kein Research Center for Natural Sciences）\n"
+            "   长期免费提供这套程序。使用 Multiwfn 得到的结果发表时，请在正文引用：\n"
+            "   Tian Lu, Feiwu Chen, J. Comput. Chem. 33, 580 (2012)  DOI: 10.1002/jcc.22885\n"
+            "   Tian Lu, J. Chem. Phys. 161, 082503 (2024)  DOI: 10.1063/5.0216272\n"
+            "   官网：http://sobereva.com/multiwfn\n"
+            "—— 感谢 Gaussian 16（Gaussian, Inc.）提供计算程序；本软件不随包分发。\n"
+            "—— 感谢 cclib、3Dmol.js、PySide6/Qt、matplotlib、numpy、pypdf、AsyncSSH 等开源项目。\n\n"
+            "引用本软件时请同时引用其使用的第三方程序。",
         )
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt API

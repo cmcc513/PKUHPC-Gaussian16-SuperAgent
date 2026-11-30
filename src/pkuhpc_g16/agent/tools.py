@@ -30,6 +30,8 @@ from ..gaussian import geometry as geometry_module
 from ..gaussian.gjf import parse_gjf, parse_structure
 from ..providers import CrossrefRecord, SearchService, crossref_lookup
 from ..providers.base import ToolSpec
+from ..multiwfn import locator as multiwfn_locator
+from ..multiwfn.service import SCHEME_RECIPES, MultiwfnService
 from ..settings import AppSettings
 from ..workflows.service import WorkflowService
 from . import attachments as attachments_module
@@ -69,6 +71,10 @@ class AgentContext:
     def remote_root(self) -> str:
         base = self.settings.default_remote_base.rstrip("/")
         return f"{base}/{self.project_id}"
+
+    def multiwfn(self) -> MultiwfnService:
+        """The same service instance shape the UI uses, built per call."""
+        return MultiwfnService(self.settings, self.service)
 
     def search_service(self) -> SearchService | None:
         config = self.settings.search_config()
@@ -820,8 +826,218 @@ class ToolRegistry:
             },
             self._billing_status,
         )
+        self._add(
+            "multiwfn_status",
+            "查询本机 Multiwfn 是否已启用与可用（版本、DLL、线程数、官网）。调用任何 multiwfn_* 工具前先看这里。",
+            {"type": "object", "properties": {}},
+            self._multiwfn_status,
+        )
+        self._add(
+            "prepare_fchk",
+            "对已结束的 Gaussian 运行执行 formchk 并把 input.fchk 下载到本地（本机波函数分析的前置步骤）。"
+            "不弹确认框；下载多少就下多少。返回 fchk 路径、大小与 SHA256。发起前请用一句话告诉用户“将下载约 xx MB 的 fchk 到本地”。",
+            {
+                "type": "object",
+                "properties": {
+                    "run_id": {"type": "string", "description": "已结束的运行 ID（状态必须是完成/失败/取消）"},
+                    "force": {"type": "boolean", "default": False, "description": "已存在时强制重新生成并下载"},
+                },
+                "required": ["run_id"],
+            },
+            self._prepare_fchk,
+        )
+        self._add(
+            "multiwfn_orbitals",
+            "在本机用 Multiwfn 生成分子轨道 cube 并以 3D 等值面/切片展示。给出 run_id 或本地 fchk_path 之一；"
+            "orbitals 支持 HOMO,LUMO、HOMO-1、LUMO+2 或 21-22 这类写法。",
+            {
+                "type": "object",
+                "properties": {
+                    "run_id": {"type": "string"},
+                    "fchk_path": {"type": "string", "description": "本地 .fchk/.fch/.molden/.wfn/.wfx（只引用不复制）"},
+                    "orbitals": {"type": "string", "description": "默认 HOMO,LUMO"},
+                    "quality": {"type": "string", "enum": ["low", "medium", "high"]},
+                },
+            },
+            self._multiwfn_orbitals,
+        )
+        self._add(
+            "multiwfn_qtaim",
+            "在本机用 Multiwfn 做 QTAIM 拓扑分析：临界点表、键临界点的 ρ/∇²ρ/ε、键路径图。给出 run_id 或 fchk_path。",
+            {
+                "type": "object",
+                "properties": {
+                    "run_id": {"type": "string"},
+                    "fchk_path": {"type": "string"},
+                },
+            },
+            self._multiwfn_qtaim,
+        )
+        self._add(
+            "multiwfn_charges",
+            "在本机用 Multiwfn 计算原子电荷（scheme=mulliken 或 hirshfeld），返回逐原子电荷与总和校验。",
+            {
+                "type": "object",
+                "properties": {
+                    "run_id": {"type": "string"},
+                    "fchk_path": {"type": "string"},
+                    "scheme": {"type": "string", "enum": sorted(SCHEME_RECIPES), "default": "mulliken"},
+                },
+            },
+            self._multiwfn_charges,
+        )
+        self._add(
+            "multiwfn_read_output",
+            "分页读取某次 Multiwfn 分析的原始输出（call_id 来自其它 multiwfn_* 工具的返回）。",
+            {
+                "type": "object",
+                "properties": {
+                    "call_id": {"type": "string"},
+                    "start_line": {"type": "integer", "default": 1},
+                    "max_lines": {"type": "integer", "default": 120},
+                },
+                "required": ["call_id"],
+            },
+            self._multiwfn_read_output,
+        )
 
     # -- handlers ---------------------------------------------------------
+    async def _multiwfn_status(self, args: dict[str, Any]) -> ToolResult:
+        service = self.context.multiwfn()
+        info = await asyncio.to_thread(service.status)
+        payload = info.to_dict()
+        payload.update(
+            {
+                "official_site": multiwfn_locator.OFFICIAL_SITE,
+                "citation": multiwfn_locator.CITATION_TEXT,
+                "recipes": sorted(service.recipes()),
+                "charge_schemes": sorted(SCHEME_RECIPES),
+            }
+        )
+        if info.usable:
+            content = (
+                f"Multiwfn {info.version} 可用（{info.exe_path}，{info.nthreads} 线程）。"
+                f"可用分析：{'、'.join(sorted(service.recipes()))}。"
+                f"若结果用于发表，正文必须引用：{multiwfn_locator.CITATION_TEXT.splitlines()[1]} 与 "
+                f"{multiwfn_locator.CITATION_TEXT.splitlines()[2]}"
+            )
+        else:
+            content = f"{multiwfn_locator.UNAVAILABLE_TEXT}\n下一步：{multiwfn_locator.SETUP_HINT}"
+        return ToolResult(ok=info.usable, content=content, data=payload)
+
+    async def _prepare_fchk(self, args: dict[str, Any]) -> ToolResult:
+        run_id = str(args.get("run_id") or "").strip()
+        if not run_id:
+            return ToolResult(
+                ok=False,
+                content="需要 run_id：先 list_runs 找到已结束的运行。",
+                data={"requires_run_id": True},
+            )
+        run = self.context.service.store.get_run(run_id)
+        if run is None:
+            return ToolResult(ok=False, content=f"找不到运行 {run_id}", error="unknown_run")
+        stages: list[str] = []
+
+        def progress(stage: str, done: int, total: int) -> None:
+            if total:
+                stages.append(f"{stage} {done / (1024 * 1024):.1f}/{total / (1024 * 1024):.1f} MB")
+            else:
+                stages.append(stage)
+
+        record = await self.context.service.prepare_fchk(
+            run, force=bool(args.get("force", False)), on_progress=progress
+        )
+        path = self.context.service.store.abspath(record.local_relpath)
+        size_mb = record.size / (1024 * 1024)
+        return ToolResult(
+            ok=True,
+            content=(
+                f"已准备好 fchk：{record.local_relpath}（{size_mb:.2f} MB）。"
+                "可以直接用 multiwfn_orbitals / multiwfn_qtaim / multiwfn_charges 分析它。"
+            ),
+            data={
+                "run_id": run.id,
+                "fchk_path": str(path),
+                "size": record.size,
+                "sha256": record.sha256,
+                "progress": stages[-3:],
+            },
+        )
+
+    async def _multiwfn_run(
+        self, args: dict[str, Any], recipe_id: str, extra: dict[str, Any] | None = None
+    ) -> ToolResult:
+        run_id = str(args.get("run_id") or "").strip()
+        fchk_path = str(args.get("fchk_path") or "").strip()
+        if not run_id and not fchk_path:
+            return ToolResult(
+                ok=False,
+                content="需要 run_id 或 fchk_path 之一：run_id 用已下载的 fchk，fchk_path 直接引用本地文件。",
+                data={"requires_input": True},
+            )
+        service = self.context.multiwfn()
+        params = {key: value for key, value in (extra or {}).items() if value not in (None, "")}
+        try:
+            result = await service.analyze(
+                recipe_id, run_id=run_id, fchk_path=fchk_path, params=params
+            )
+        except multiwfn_locator.MultiwfnUnavailable as exc:
+            return ToolResult(
+                ok=False,
+                content=exc.user_text(),
+                error=exc.category,
+                data={"requires_setup": True},
+            )
+        data = dict(result.data)
+        data.update({"call_id": result.call.id, "images": result.images, "notes": result.notes})
+        if result.call.status != "ok":
+            return ToolResult(ok=False, content=result.content, error="multiwfn_failed", data=data)
+        if result.images and self.context.ui_action:
+            self.context.ui_action("image_ready", {"images": result.images})
+        return ToolResult(ok=True, content=result.content, data=data)
+
+    async def _multiwfn_orbitals(self, args: dict[str, Any]) -> ToolResult:
+        return await self._multiwfn_run(
+            args,
+            "orbitals.cube",
+            {
+                "orbitals": args.get("orbitals"),
+                "quality": args.get("quality"),
+            },
+        )
+
+    async def _multiwfn_qtaim(self, args: dict[str, Any]) -> ToolResult:
+        return await self._multiwfn_run(args, "qtaim.topology")
+
+    async def _multiwfn_charges(self, args: dict[str, Any]) -> ToolResult:
+        service = self.context.multiwfn()
+        try:
+            recipe = service.recipe_for_scheme(str(args.get("scheme") or "mulliken"))
+        except AppError as exc:
+            return ToolResult(ok=False, content=exc.user_text(), error=exc.category, data=exc.to_dict())
+        return await self._multiwfn_run(args, recipe.id)
+
+    async def _multiwfn_read_output(self, args: dict[str, Any]) -> ToolResult:
+        call_id = str(args.get("call_id") or "").strip()
+        if not call_id:
+            return ToolResult(ok=False, content="需要 call_id（来自其它 multiwfn_* 工具返回）。")
+        service = self.context.multiwfn()
+        try:
+            payload = await asyncio.to_thread(
+                service.read_output,
+                call_id,
+                int(args.get("start_line") or 1),
+                int(args.get("max_lines") or 120),
+            )
+        except AppError as exc:
+            return ToolResult(ok=False, content=exc.user_text(), error=exc.category, data=exc.to_dict())
+        return ToolResult(
+            ok=True,
+            content=f"第 {payload['start_line']} 行起（共 {payload['total_lines']} 行）：\n"
+            + "\n".join(payload["lines"]),
+            data=payload,
+        )
+
     async def _project_state(self, args: dict[str, Any]) -> ToolResult:
         store = self.context.service.store
         structures = [
